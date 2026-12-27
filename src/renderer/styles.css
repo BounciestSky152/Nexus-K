@@ -412,6 +412,12 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .empty-state > div svg { width: 34px; }
 .empty-state h2 { margin: 15px 0 7px; font-size: 18px; }
 .empty-state p { margin: 0 0 18px; color: var(--muted); font-size: 10px; }
+.remote-play-page .empty-state p { max-width: 430px; }
+.remote-play-tips { margin-top: 9px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 9px; }
+.remote-play-tips article { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 13px; padding: 17px; background: var(--surface); border: 1px solid var(--line); }
+.remote-play-tips svg { width: 20px; color: var(--muted); }
+.remote-play-tips h3 { margin: 0 0 4px; font-size: 12px; }
+.remote-play-tips p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 
 .download-list { display: grid; gap: 9px; }
 .download-item { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 13px; padding: 17px; background: var(--surface); border: 1px solid var(--line); }

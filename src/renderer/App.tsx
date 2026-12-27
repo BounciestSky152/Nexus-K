@@ -13,7 +13,7 @@ import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library,
   LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2,
-  Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers,
+  Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, LogOut, Power,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
@@ -84,7 +84,7 @@ export function Sidebar({ data, page, go, openGame }: { data: AppSnapshot; page:
   const account = data.auth.gamertag ?? data.auth.username ?? (data.auth.stored === true ? 'Microsoft account' : 'Sign in');
   return <aside className="sidebar">
     <button className="account-summary" onClick={() => { showSettingsSection('account'); go('settings'); }}><AccountAvatar auth={data.auth} /><span><strong>{account}</strong><AccountMembership auth={data.auth} /></span><ChevronRight /></button>
-    <nav><NavItem autoSelect active={page === 'home'} icon={<Home />} label="Home" onClick={() => go('home')} /><NavItem autoSelect active={page === 'library'} icon={<Library />} label="My Library" onClick={() => go('library')} /><NavItem autoSelect active={page === 'store'} icon={<Store />} label="Store" onClick={() => go('store')} /></nav>
+    <nav><NavItem autoSelect active={page === 'home'} icon={<Home />} label="Home" onClick={() => go('home')} /><NavItem autoSelect active={page === 'library'} icon={<Library />} label="My Library" onClick={() => go('library')} /><NavItem autoSelect active={page === 'store'} icon={<Store />} label="Store" onClick={() => go('store')} /><NavItem autoSelect active={page === 'remote-play'} icon={<MonitorPlay />} label="Remote Play" onClick={() => go('remote-play')} /></nav>
     {data.games.length > 0 ? <div className="recents"><span>Most recent</span>{data.games.slice(0, 5).map(game => <button key={game.id} onClick={() => openGame ? openGame(game.id) : go('library')}><Cover game={game} /><GameTitle title={game.title} /></button>)}</div> : null}
     <div className="sidebar-bottom"><NavItem active={page === 'settings'} icon={<Cog />} label="Settings" onClick={() => go('settings')} /><InstallQueueShortcut downloads={data.downloads} games={data.games} active={page === 'downloads'} openQueue={() => go('downloads')} /></div>
   </aside>;
@@ -1394,6 +1394,25 @@ export function DownloadsPage({ data, toast }: { data: AppSnapshot; toast: (valu
   </main>;
 }
 
+/** Xbox Remote Play: Microsoft's player streams your console in its own window, signed in apart from Nexus K. */
+export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function run(action: () => Promise<void>, done?: string) {
+    setBusy(true);
+    try { await action(); if (done) toast({ kind: 'success', message: done }); } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); } finally { setBusy(false); }
+  }
+  return <main className="page remote-play-page">
+    <header className="page-header"><div><h1>Remote Play</h1><p>Stream games from your Xbox console to Nexus K.</p></div><button className="secondary" disabled={busy} onClick={() => void run(() => window.launcher.signOutRemotePlay(), 'Signed out of Remote Play.')}><LogOut />Sign out of Remote Play</button></header>
+    <div className="empty-state"><div><MonitorPlay /></div><h2>Play your Xbox here</h2><p>Remote Play opens in its own window. The first time, sign in with the Microsoft account your console uses, then pick your console.</p>
+      <button className="primary" disabled={busy} onClick={() => void run(() => window.launcher.openRemotePlay())}><MonitorPlay />Start Remote Play</button></div>
+    <div className="remote-play-tips">
+      <article><Settings2 /><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
+      <article><Power /><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
+      <article><Gamepad2 /><div><h3>Connect a controller</h3><p>Plug in or pair a controller before you start. Press F11 in the stream window for full screen.</p></div></article>
+    </div>
+  </main>;
+}
+
 function ToggleStatus({ ok, label }: { ok: boolean; label: string }) {
   return <span className={`dependency ${ok ? 'ok' : ''}`}>{ok ? <Check /> : <X />}{label}</span>;
 }
@@ -1680,11 +1699,11 @@ export default function App() {
 
     <section className="content-shell">
       <header className="topbar"><TopStatus data={data} go={setPage} openGame={openLibraryGame} /></header>
-      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
+      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'remote-play' ? <RemotePlayPage toast={setToast} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
   </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {
-    const pages: Page[] = ['home', 'library', 'store'];
+    const pages: Page[] = ['home', 'library', 'store', 'remote-play'];
     const index = pages.indexOf(current);
     return index === -1 ? pages[delta > 0 ? 0 : pages.length - 1] : pages[(index + delta + pages.length) % pages.length];
   })} /></PackageInstallProvider></ConfirmationProvider>;

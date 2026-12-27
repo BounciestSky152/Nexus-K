@@ -2,7 +2,7 @@ export * from './xbox-social.js';
 import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerProfile, XboxRelationship, XboxRelationshipAction, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
 import type { StoreCollectionRequest } from './store-collections.js';
 import type { FsrSettings } from './fsr.js';
-export type Page = 'home' | 'store' | 'library' | 'downloads' | 'settings';
+export type Page = 'home' | 'store' | 'library' | 'remote-play' | 'downloads' | 'settings';
 
 export interface BackendCapabilities {
   commands: string[];
@@ -480,6 +480,10 @@ export interface LauncherApi {
   overlayHide(): Promise<void>;
   /** Opens the overlay now, even without a running game. */
   overlayShow(): Promise<void>;
+  /** Opens Xbox Remote Play, Microsoft's player for streaming your console, in its own window. */
+  openRemotePlay(): Promise<void>;
+  /** Forgets the Microsoft sign-in the Remote Play window keeps. */
+  signOutRemotePlay(): Promise<void>;
   /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
   overlayRebind(): Promise<string>;
   setRuntimeChannel(channel: RuntimeChannel): Promise<RuntimeStatus>;

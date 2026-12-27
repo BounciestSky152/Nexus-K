@@ -80,6 +80,8 @@ const api: LauncherApi = {
   },
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
   overlayShow: () => ipcRenderer.invoke('overlay-show'),
+  openRemotePlay: () => ipcRenderer.invoke('remote-play-open'),
+  signOutRemotePlay: () => ipcRenderer.invoke('remote-play-sign-out'),
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
   setRuntimeChannel: (channel) => ipcRenderer.invoke('runtime-channel', channel),
   experimentalUwpStatus: () => ipcRenderer.invoke('experimental-uwp-status'),

@@ -27,6 +27,7 @@ import { HomeGamePassShelf } from './home-gamepass.js';
 import { newInstallationTime } from './install-time.js';
 import { cloudSaveRuntime, selectedWinePath, startXodusService, storeContentRuntime, unbridgedCloudSaveRuntime, type XodusServiceSession } from './xodus-service.js';
 import { GameLogReducer, gameLoggingEnvironment, gameWindowEnvironment } from './game-log.js';
+import { RemotePlay } from './remote-play.js';
 import { downloadVerifiedVcRedist, installedVcRuntimeVersion, VC_REDIST_VERSION, VC_RUNTIME_MINIMUM, versionAtLeast } from './vc-runtime.js';
 import { assertGameRemovalAvailable, validateGameDeleteTarget } from './game-removal.js';
 import { deleteGameDirectory } from './game-delete.js';
@@ -93,6 +94,8 @@ const downloadNotifications = new DownloadCompletionNotifications({
   },
 });
 let mainWindow: BrowserWindow | null = null;
+/** Xbox Remote Play, Microsoft's player in its own window; full screen when the launcher is. */
+const remotePlay = new RemotePlay({ icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)), fullscreen: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
 let overlay: NexusOverlay | undefined;
 let toasts: NexusToasts<BrowserWindow> | undefined;
 let achievementWatch: AchievementWatch | undefined;
@@ -2184,6 +2187,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
+  ipcMain.handle('remote-play-open', () => remotePlay.open());
+  ipcMain.handle('remote-play-sign-out', () => remotePlay.signOut());
   social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
     dismissedInvites: path.join(app.getPath('temp'), `xodus-nexus-k-${process.getuid?.() ?? 'user'}`, 'dismissed-invites.json'), pickFile,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],

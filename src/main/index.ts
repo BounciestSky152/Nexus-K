@@ -75,7 +75,7 @@ import { browserAuthViewFactory } from './auth-browser.js';
 import { fallbackAuthViewFactory } from './auth-fallback.js';
 import { installSelection, readInstallPlan } from './install-plan.js';
 import { adoptLauncherFonts } from './launcher-fonts.js';
-import { externalLauncherEnvironment, nativeDialogsAvailable } from './launcher-environment.js';
+import { externalLauncherEnvironment, nativeDialogsAvailable, handheldDevice } from './launcher-environment.js';
 import { openDesktopTarget } from './desktop-open.js';
 import { addSteamShortcut, steamAccounts, steamRunning } from './steam-shortcuts.js';
 import { gameSteamPortrait, nexusSteamArtwork } from './steam-artwork.js';
@@ -95,7 +95,12 @@ const downloadNotifications = new DownloadCompletionNotifications({
 });
 let mainWindow: BrowserWindow | null = null;
 /** Xbox Remote Play, Microsoft's player in its own window; full screen when the launcher is. */
-const remotePlay = new RemotePlay({ icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)), fullscreen: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()) });
+const remotePlay = new RemotePlay({
+  window: () => mainWindow,
+  icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)),
+  preload: path.join(__dirname, '..', 'preload', 'remote-play.cjs'),
+  ended: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('remote-play-ended'); },
+});
 let overlay: NexusOverlay | undefined;
 let toasts: NexusToasts<BrowserWindow> | undefined;
 let achievementWatch: AchievementWatch | undefined;
@@ -1969,6 +1974,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       offscreen: hiddenCapture,
+      additionalArguments: handheldDevice() ? ['--xodus-handheld'] : [],
     },
   });
   if (gamingMode) {
@@ -2187,7 +2193,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
-  ipcMain.handle('remote-play-open', () => remotePlay.open());
+  ipcMain.handle('remote-play-show', (_event, bounds: unknown, visible: unknown) => remotePlay.show(bounds, visible !== false));
+  ipcMain.handle('remote-play-hide', () => remotePlay.hide());
+  ipcMain.handle('remote-play-stop', () => remotePlay.stop());
+  ipcMain.handle('remote-play-focus', () => remotePlay.focus());
+  ipcMain.handle('remote-play-release', () => remotePlay.release());
+  ipcMain.handle('remote-play-fullscreen', () => remotePlay.toggleFullscreen());
+  ipcMain.handle('remote-play-touch', (_event, on: unknown) => remotePlay.setTouch(on === true));
   ipcMain.handle('remote-play-sign-out', () => remotePlay.signOut());
   social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
     dismissedInvites: path.join(app.getPath('temp'), `xodus-nexus-k-${process.getuid?.() ?? 'user'}`, 'dismissed-invites.json'), pickFile,

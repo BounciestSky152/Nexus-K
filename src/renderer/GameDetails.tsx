@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock3, Gamepad2, Images, 
 import type { AppSnapshot, Game, GameActivity, GameStoreDetails } from '../shared/types';
 import './game-details.css';
 import { Achievements } from './Achievements';
+import { viewportZoom } from './handheld';
 
 export function formatMinutes(minutes?: number): string {
   if (minutes === undefined || !Number.isFinite(minutes) || minutes < 0) return 'Unavailable';
@@ -101,7 +102,8 @@ export function GameDetailsContent({ game, back, play, manage, notices, technica
       const upwards = below < 240 && above > below;
       menu.style.top = upwards ? 'auto' : 'calc(100% + 6px)';
       menu.style.bottom = upwards ? 'calc(100% + 6px)' : 'auto';
-      menu.style.maxHeight = `${Math.max(40, Math.min(380, upwards ? above : below))}px`;
+      // Rectangles are screen pixels; handheld mode scales page lengths.
+      menu.style.maxHeight = `${Math.max(40, Math.min(380, (upwards ? above : below) / viewportZoom()))}px`;
     };
     fit();
     window.addEventListener('resize', fit);

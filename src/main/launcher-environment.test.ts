@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { externalLauncherEnvironment, launcherSteamImeActive, nativeDialogsAvailable } from './launcher-environment.js';
+import { externalLauncherEnvironment, handheldDevice, launcherSteamImeActive, nativeDialogsAvailable } from './launcher-environment.js';
 import { configureLauncherFonts } from './launcher-fonts.js';
 import { spawnTracked } from './process.js';
 import { prepareGameWrapper } from './game-wrapper.js';
@@ -99,5 +99,28 @@ describe('native file dialogs', () => {
     expect(nativeDialogsAvailable({ XDG_CURRENT_DESKTOP: 'KDE:gamescope' })).toBe(false);
     expect(nativeDialogsAvailable({ XDG_CURRENT_DESKTOP: 'KDE' })).toBe(true);
     expect(nativeDialogsAvailable({})).toBe(true);
+  });
+});
+
+describe('handheldDevice', () => {
+  const dmi = (fields: Record<string, string>) => (file: string) => { const value = fields[path.basename(file)]; if (value === undefined) throw new Error('ENOENT'); return `${value}\n`; };
+  it.each([
+    ['Steam Deck LCD', { sys_vendor: 'Valve', product_name: 'Jupiter' }],
+    ['Steam Deck OLED', { sys_vendor: 'Valve', product_name: 'Galileo' }],
+    ['ROG Ally', { sys_vendor: 'ASUSTeK COMPUTER INC.', product_name: 'ROG Ally RC71L_RC71L' }],
+    ['ROG Xbox Ally X', { sys_vendor: 'ASUSTeK COMPUTER INC.', product_name: 'RC73XA' }],
+    ['Legion Go', { sys_vendor: 'LENOVO', product_name: '83E1', product_version: 'Legion Go 8APU1' }],
+    ['MSI Claw', { sys_vendor: 'Micro-Star International Co., Ltd.', product_name: 'Claw A1M' }],
+    ['AYANEO', { sys_vendor: 'AYANEO', product_name: 'AYANEO 2S' }],
+  ])('knows the %s', (_name, fields) => expect(handheldDevice({}, 'linux', dmi(fields))).toBe(true));
+  it('counts Steam Gaming Mode and the Steam Deck flag as handheld', () => {
+    expect(handheldDevice({ XDG_CURRENT_DESKTOP: 'gamescope' }, 'linux', dmi({}))).toBe(true);
+    expect(handheldDevice({ SteamDeck: '1' }, 'linux', dmi({}))).toBe(true);
+  });
+  it('leaves desktops, laptops, unreadable firmware and other systems on Desktop', () => {
+    expect(handheldDevice({ XDG_CURRENT_DESKTOP: 'KDE' }, 'linux', dmi({ sys_vendor: 'Dell Inc.', product_name: 'XPS 13 9310' }))).toBe(false);
+    expect(handheldDevice({ XDG_CURRENT_DESKTOP: 'KDE' }, 'linux', dmi({ sys_vendor: 'Micro-Star International Co., Ltd.', product_name: 'MS-7C91' }))).toBe(false);
+    expect(handheldDevice({}, 'linux', dmi({}))).toBe(false);
+    expect(handheldDevice({ SteamDeck: '1' }, 'win32', dmi({ sys_vendor: 'Valve', product_name: 'Jupiter' }))).toBe(false);
   });
 });

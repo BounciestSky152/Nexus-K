@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { externalFontEnvironment } from './launcher-fonts.js';
 
 /** The marker is set only by the pre-GTK wrapper, not by desktop launch paths. */
@@ -12,6 +13,21 @@ export function launcherSteamImeActive(environment: NodeJS.ProcessEnv = process.
  * raises nor routes input to, so Gaming Mode must not open them. */
 export function nativeDialogsAvailable(environment: NodeJS.ProcessEnv = process.env): boolean {
   return !environment.XDG_CURRENT_DESKTOP?.split(':').some(value => value.toLowerCase() === 'gamescope');
+}
+
+// Firmware (DMI) names: Steam Deck LCD and OLED, ROG Ally and Xbox Ally, Legion Go, MSI Claw,
+// AYANEO, OneXPlayer, GPD, ZOTAC Zone and AYN Loki.
+const handheldModels = [/\bValve\b.*\b(Jupiter|Galileo)\b/i, /\bROG (Xbox )?Ally\b|\bRC7[123][A-Z]*\b/i, /\bLegion Go\b/i, /\bMicro-Star\b.*\bClaw\b/i,
+  /\bAYANEO\b|\bAYADEVICE\b/i, /\bONE-?NETBOOK\b|\bONEXPLAYER\b/i, /^GPD\b/i, /\bZOTAC GAMING ZONE\b/i, /\bAYN\b.*\bLoki\b/i];
+const dmiFields = ['sys_vendor', 'product_name', 'product_family', 'product_version'];
+
+/** A handheld PC, or Steam's Gaming Mode: the launcher's Auto layout is Handheld there. */
+export function handheldDevice(environment: NodeJS.ProcessEnv = process.env, platform = process.platform,
+  read: (file: string) => string = file => readFileSync(file, 'utf8')): boolean {
+  if (platform !== 'linux') return false;
+  if (environment.SteamDeck === '1' || !nativeDialogsAvailable(environment)) return true;
+  const identity = dmiFields.map(field => { try { return read(`/sys/devices/virtual/dmi/id/${field}`).trim(); } catch { return ''; } }).join(' ');
+  return handheldModels.some(model => model.test(identity));
 }
 
 export function externalLauncherEnvironment(source: NodeJS.ProcessEnv = process.env, platform = process.platform): NodeJS.ProcessEnv {

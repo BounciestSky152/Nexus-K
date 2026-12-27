@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from 'react';
 import { PartyStatus, socialReadiness } from './PartyStatus';
 import { storePageState, storeRequested } from './store-pagination';
 import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
@@ -6,15 +6,10 @@ import { recentlyInstalledGames } from './home-shelves';
 import { NotificationBell, useNotifications } from './Notifications';
 import { AccountOptions } from './AccountOptions';
 import { TouchKeyboard } from './TouchKeyboard';
-import { layouts, saveLayout, useLayout } from './handheld';
+import { layouts, padCommand, saveLayout, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
-import {
-  ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
-  Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library,
-  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2,
-  Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, LogOut, Power,
-} from 'lucide-react';
+import { ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, LogOut, Power, Battery, BatteryCharging, BatteryLow, Maximize, Hand, Square } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
@@ -26,7 +21,7 @@ import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
 import { ReactiveBackground } from './ReactiveBackground';
 import { liveBackgrounds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
-import { InstallQueueShortcut } from './InstallQueueShortcut';
+import { InstallQueueShortcut, previewTasks } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
 import { GameRemovalContents } from './GameRemovalContents';
@@ -90,6 +85,64 @@ export function Sidebar({ data, page, go, openGame }: { data: AppSnapshot; page:
   </aside>;
 }
 
+const handheldPages: [Page, string, ReactNode][] = [['home', 'Home', <Home />], ['library', 'Library', <Library />], ['store', 'Store', <Store />], ['remote-play', 'Remote Play', <MonitorPlay />]];
+
+/** Handheld mode's top bar: the account, the page tabs that LB and RB switch, and downloads. */
+export function HandheldBar({ data, page, go }: { data: AppSnapshot; page: Page; go: (page: Page) => void }) {
+  const account = data.auth.gamertag ?? data.auth.username ?? (data.auth.stored === true ? 'Microsoft account' : 'Sign in');
+  const tasks = previewTasks(data.downloads), current = tasks[0];
+  const progress = current && current.progress !== null && Number.isFinite(current.progress) ? Math.round(Math.max(0, Math.min(100, current.progress))) : undefined;
+  const downloads = current ? `Downloads: ${tasks.length} in the queue${progress === undefined ? '' : `, ${progress}%`}` : 'Downloads';
+  return <div className="handheld-bar">
+    <button className="handheld-account" title={account} aria-label={`${account}: account settings`} onClick={() => { showSettingsSection('account'); go('settings'); }}><AccountAvatar auth={data.auth} /></button>
+    <kbd className="pad-shoulder" aria-hidden="true">LB</kbd>
+    <nav className="handheld-tabs" aria-label="Pages">{handheldPages.map(([id, label, icon]) => <NavItem key={id} autoSelect active={page === id} icon={icon} label={label} onClick={() => go(id)} />)}</nav>
+    <kbd className="pad-shoulder" aria-hidden="true">RB</kbd>
+    <button className={`handheld-downloads${page === 'downloads' ? ' active' : ''}${current ? ' busy' : ''}`} title={downloads} aria-label={downloads} onClick={() => go('downloads')}><ArrowDownToLine />{current ? <span>{progress === undefined ? tasks.length : `${progress}%`}</span> : null}</button>
+  </div>;
+}
+
+function useClock(): string {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 15_000); return () => window.clearInterval(timer); }, []);
+  return now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+type BatteryState = { level: number; charging: boolean; chargingTime: number } & EventTarget;
+function useBattery(): { level: number; charging: boolean } | undefined {
+  const [battery, setBattery] = useState<{ level: number; charging: boolean }>();
+  useEffect(() => {
+    let state: BatteryState | undefined, stopped = false;
+    // A computer without a battery reports a full one that is charging and done.
+    const update = () => { if (state) setBattery(state.charging && state.level >= 1 && state.chargingTime === 0 ? undefined : { level: state.level, charging: state.charging }); };
+    void (navigator as Navigator & { getBattery?: () => Promise<BatteryState> }).getBattery?.().then(value => {
+      if (stopped) return;
+      state = value; update();
+      value.addEventListener('levelchange', update); value.addEventListener('chargingchange', update);
+    }).catch(() => {});
+    return () => { stopped = true; state?.removeEventListener('levelchange', update); state?.removeEventListener('chargingchange', update); };
+  }, []);
+  return battery;
+}
+
+/** Handheld mode's button guide. B and Y can also be tapped; the time and battery sit on the right. */
+export function HandheldGuide({ page }: { page: Page }) {
+  const time = useClock(), battery = useBattery(), streaming = useRemotePlayStreaming();
+  const search = page === 'library' || page === 'store';
+  return <footer className="handheld-guide" aria-label="Controller buttons">
+    <span className="guide-hint"><kbd className="pad-a">A</kbd>Select</span>
+    <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('back')}><kbd className="pad-b">B</kbd>Back</button>
+    {page === 'library' ? <span className="guide-hint"><kbd className="pad-x">X</kbd>Options</span> : null}
+    {search ? <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('search')}><kbd className="pad-y">Y</kbd>Search</button> : null}
+    <span className="guide-hint"><kbd className="pad-shoulder">LB</kbd><kbd className="pad-shoulder">RB</kbd>Switch tabs</span>
+    {page === 'remote-play' && streaming ? <span className="guide-hint"><kbd className="pad-shoulder">⧉</kbd><kbd className="pad-shoulder">≡</kbd>Back to Nexus K</span> : null}
+    <span className="guide-status">
+      {battery ? <span className="guide-battery" aria-label={`Battery ${Math.round(battery.level * 100)}%${battery.charging ? ', charging' : ''}`}>{battery.charging ? <BatteryCharging /> : battery.level <= 0.2 ? <BatteryLow /> : <Battery />}{Math.round(battery.level * 100)}%</span> : null}
+      <time>{time}</time>
+    </span>
+  </footer>;
+}
+
 function AccountMembership({ auth }: { auth: AppSnapshot['auth'] }) {
   const label = auth.stored === true ? subscriptionBadge(auth.subscription) : undefined;
   if (label) return <small className="account-membership" title={`Subscription verified ${new Date(auth.subscription!.checkedAt).toLocaleString()}`}>{label}</small>;
@@ -115,7 +168,7 @@ function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
 function ThemeToggle() {
   const [theme, save] = useTheme();
   const light = typeof window !== 'undefined' && isLight(theme.mode);
-  return <button title={light ? 'Dark mode' : 'Light mode'} aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => save({ ...theme, mode: light ? 'dark' : 'light' })}>{light ? <Moon /> : <Sun />}</button>;
+  return <button className="theme-toggle" title={light ? 'Dark mode' : 'Light mode'} aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => save({ ...theme, mode: light ? 'dark' : 'light' })}>{light ? <Moon /> : <Sun />}</button>;
 }
 
 function useBackground(): BackgroundPreference {
@@ -158,7 +211,7 @@ const overlayShortcutOptions: [string, string][] = [['Shift+Tab', 'Shift+Tab'], 
 export function AppearanceSettings() {
   const [theme, save] = useTheme();
   const background = useBackground();
-  const layout = useLayout();
+  const layout = useLayoutPreference();
   const [videoError, setVideoError] = useState('');
   const [importing, setImporting] = useState(false);
   const setBackground = (patch: Partial<BackgroundPreference>) => saveBackground({ ...background, ...patch });
@@ -194,7 +247,7 @@ export function AppearanceSettings() {
     <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
     <h3 className="settings-subheading">Layout</h3>
     <FilterPills label="Layout" value={layout} options={layouts} change={saveLayout} />
-    <p className="fine-print">Handheld makes controls bigger for touch and controllers, and opens an on-screen keyboard when you tap a text field or press A on one. Mouse and keyboard still work.</p>
+    <p className="fine-print">Handheld is built for controllers and touch screens: page tabs along the top that LB and RB switch, a button guide along the bottom, everything sized for a small screen, and an on-screen keyboard for text fields. Auto uses it on a Steam Deck, ROG Ally, Legion Go or other handheld, and in Steam's Gaming Mode. Mouse and keyboard still work.</p>
     <h3 className="settings-subheading">Accent color</h3>
     <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
       <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
@@ -358,7 +411,7 @@ export function TopStatus({ data, go, openGame }: { data: AppSnapshot; go: (page
     }} />
     <PartyStatus readiness={socialReadiness(data)} />
     {updates.length || restart ? <button className="update-notice" title={updateTitle} aria-label={updateTitle} onClick={() => { showSettingsSection(restart || data.launcherUpdate?.latestVersion ? 'general' : data.backend.releaseAvailable && data.backend.updateAvailable ? 'backend' : 'runtime'); go('settings'); }}><ArrowDownToLine /><strong>{restart ? 'Restart available' : 'Update available'}</strong></button> : null}
-    <StatusDot tone={data.backend.available ? 'green' : 'red'} /><span>{data.backend.available ? 'Xodus ready' : 'Backend offline'}</span><ThemeToggle /><button title="Settings" onClick={() => go('settings')}><Settings2 /></button>
+    <StatusDot tone={data.backend.available ? 'green' : 'red'} /><span className="backend-status">{data.backend.available ? 'Xodus ready' : 'Backend offline'}</span><ThemeToggle /><button title="Settings" onClick={() => go('settings')}><Settings2 /></button>
   </div>;
 }
 
@@ -852,7 +905,8 @@ export function GameMenuActions({ game, options, busy, onBrowse, onSettings, onI
 }
 
 export function GameContextMenu({ x, y, ...actions }: GameMenuActionsProps & { x: number; y: number }) {
-  return <div className="game-context-menu" data-game-menu role="menu" style={{ left: x, top: y }} onClick={(event) => event.stopPropagation()}><GameMenuActions {...actions} /></div>;
+  const zoom = viewportZoom();
+  return <div className="game-context-menu" data-game-menu role="menu" style={{ left: x / zoom, top: y / zoom }} onClick={(event) => event.stopPropagation()}><GameMenuActions {...actions} /></div>;
 }
 
 interface AccountGamesProps {
@@ -1395,20 +1449,68 @@ export function DownloadsPage({ data, toast }: { data: AppSnapshot; toast: (valu
 }
 
 /** Xbox Remote Play: Microsoft's player streams your console in its own window, signed in apart from Nexus K. */
+// The stream keeps running while other pages are open, and the page shows it again on return.
+const remotePlayState = { streaming: false, listeners: new Set<() => void>() };
+export function setRemotePlayStreaming(streaming: boolean) { remotePlayState.streaming = streaming; remotePlayState.listeners.forEach(listener => listener()); }
+export function useRemotePlayStreaming(): boolean {
+  return useSyncExternalStore(listener => { remotePlayState.listeners.add(listener); return () => { remotePlayState.listeners.delete(listener); }; }, () => remotePlayState.streaming, () => false);
+}
+const remotePlayTouchKey = 'xodus-nexus.remote-play-touch';
+// Nexus K's menus and dialogs cannot draw over the stream, so it steps aside while one is open.
+const remotePlayCovers = '.notification-panel, .party-popover, .queue-preview, .game-context-menu, .game-dialog, [role="dialog"][aria-modal="true"], .gamepad-select-backdrop';
+
 export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
+  const streaming = useRemotePlayStreaming();
   const [busy, setBusy] = useState(false);
+  const [touch, setTouch] = useState(() => { try { return localStorage.getItem(remotePlayTouchKey) === 'on'; } catch { return false; } });
+  const stage = useRef<HTMLDivElement>(null);
   async function run(action: () => Promise<void>, done?: string) {
     setBusy(true);
     try { await action(); if (done) toast({ kind: 'success', message: done }); } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); } finally { setBusy(false); }
   }
+  useEffect(() => {
+    const element = stage.current;
+    if (!streaming || !element) return;
+    let last = '';
+    const place = () => {
+      const rect = element.getBoundingClientRect(), visible = !document.querySelector(remotePlayCovers);
+      const bounds = { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+      const key = `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height} ${visible}`;
+      if (key === last) return;
+      last = key;
+      void window.launcher.showRemotePlay(bounds, visible).catch(error => toast({ kind: 'error', message: errorMessage(error) }));
+    };
+    place();
+    const resize = new ResizeObserver(place), changes = new MutationObserver(place);
+    resize.observe(element); changes.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', place);
+    const timer = window.setInterval(place, 400);
+    return () => { resize.disconnect(); changes.disconnect(); window.removeEventListener('resize', place); window.clearInterval(timer); void window.launcher.hideRemotePlay().catch(() => {}); };
+  }, [streaming]);
+  useEffect(() => {
+    try { localStorage.setItem(remotePlayTouchKey, touch ? 'on' : 'off'); } catch { /* This session only. */ }
+    void window.launcher.setRemotePlayTouch(touch).catch(() => {});
+  }, [touch]);
+  const signOut = <button className="secondary" disabled={busy} onClick={() => void run(async () => { await window.launcher.signOutRemotePlay(); setRemotePlayStreaming(false); }, 'Signed out of Remote Play.')}><LogOut />{streaming ? 'Sign out' : 'Sign out of Remote Play'}</button>;
+  if (streaming) return <main className="page remote-play-page streaming">
+    <div className="remote-play-toolbar">
+      <h1><MonitorPlay />Remote Play</h1>
+      <button className="secondary" title="Give the controller and keyboard to the stream" onClick={() => void window.launcher.focusRemotePlay()}><Gamepad2 />Play</button>
+      <button className="secondary" title="Full screen (F11)" onClick={() => void window.launcher.fullscreenRemotePlay()}><Maximize />Full screen</button>
+      <button className="secondary" aria-pressed={touch} title="On-screen touch controller" onClick={() => setTouch(value => !value)}><Hand />Touch</button>
+      <button className="secondary" disabled={busy} onClick={() => void run(async () => { await window.launcher.stopRemotePlay(); setRemotePlayStreaming(false); })}><Square />Stop</button>
+      {signOut}
+    </div>
+    <div className="remote-play-stage" ref={stage}><LoaderCircle className="spin" /><span>Connecting to Xbox Remote Play…</span></div>
+  </main>;
   return <main className="page remote-play-page">
-    <header className="page-header"><div><h1>Remote Play</h1><p>Stream games from your Xbox console to Nexus K.</p></div><button className="secondary" disabled={busy} onClick={() => void run(() => window.launcher.signOutRemotePlay(), 'Signed out of Remote Play.')}><LogOut />Sign out of Remote Play</button></header>
-    <div className="empty-state"><div><MonitorPlay /></div><h2>Play your Xbox here</h2><p>Remote Play opens in its own window. The first time, sign in with the Microsoft account your console uses, then pick your console.</p>
-      <button className="primary" disabled={busy} onClick={() => void run(() => window.launcher.openRemotePlay())}><MonitorPlay />Start Remote Play</button></div>
+    <header className="page-header"><div><h1>Remote Play</h1><p>Stream games from your Xbox console to Nexus K.</p></div>{signOut}</header>
+    <div className="empty-state"><div><MonitorPlay /></div><h2>Play your Xbox here</h2><p>Remote Play streams your console right here in Nexus K. The first time, sign in with the Microsoft account your console uses, then pick your console.</p>
+      <button className="primary" disabled={busy} onClick={() => setRemotePlayStreaming(true)}><MonitorPlay />Start Remote Play</button></div>
     <div className="remote-play-tips">
       <article><Settings2 /><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
       <article><Power /><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
-      <article><Gamepad2 /><div><h3>Connect a controller</h3><p>Plug in or pair a controller before you start. Press F11 in the stream window for full screen.</p></div></article>
+      <article><Gamepad2 /><div><h3>Controller or touch</h3><p>Use a controller, or turn on Touch for on-screen controls. Press View and Menu together to get back to Nexus K, and F11 for full screen.</p></div></article>
     </div>
   </main>;
 }
@@ -1662,12 +1764,14 @@ export default function App() {
   // App stays mounted while pages change, unlike LibraryPage/AccountGames.
   const [libraryFilters, setLibraryFilters] = useState<LibraryFilters>(() => loadLibraryFilters());
   const [librarySelection, setLibrarySelection] = useState<{ id: string }>();
+  const handheld = useLayout() === 'handheld';
 
   useEffect(() => {
     void window.launcher.getSnapshot().then((value) => { setData(value); setLoading(false); }).catch((error) => { setToast({ kind: 'error', message: errorMessage(error) }); setLoading(false); });
     return window.launcher.onSnapshot(setData);
   }, []);
   useEffect(() => { if (!toast) return; const timeout = window.setTimeout(() => setToast(undefined), 5000); return () => window.clearTimeout(timeout); }, [toast]);
+  useEffect(() => window.launcher.onRemotePlayEnded(() => { setRemotePlayStreaming(false); setToast({ kind: 'error', message: 'Remote Play stopped unexpectedly. Start it again to reconnect.' }); }), []);
   useEffect(() => {
     // XODUS_DEMO_TOUR=1 cycles through the pages for screenshot capture.
     if (!window.launcher.isDemoTour()) return;
@@ -1693,16 +1797,17 @@ export default function App() {
   function action(fn: () => Promise<unknown>, success?: string) { void fn().then(() => success && setToast({ kind: 'success', message: success })).catch((error) => setToast({ kind: 'error', message: errorMessage(error) })); }
 
   if (loading) return <div className="boot"><div className="brand-mark">K</div><LoaderCircle className="spin" /><span>Loading Xodus Nexus K</span></div>;
-  return <ConfirmationProvider><PackageInstallProvider><AppBackground gameRunning={Boolean(data.gameOperation && ['preparing', 'running', 'stopping'].includes(data.gameOperation.status))} /><div className="app-shell">
+  return <ConfirmationProvider><PackageInstallProvider><AppBackground gameRunning={Boolean(data.gameOperation && ['preparing', 'running', 'stopping'].includes(data.gameOperation.status))} /><div className={handheld ? 'app-shell handheld-shell' : 'app-shell'}>
     {!data.settings.firstRunCompleted ? <FirstRunWizard data={data} toast={(value) => setToast(value)} /> : null}
-    <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />
+    {handheld ? null : <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />}
 
     <section className="content-shell">
-      <header className="topbar"><TopStatus data={data} go={setPage} openGame={openLibraryGame} /></header>
+      <header className="topbar">{handheld ? <HandheldBar data={data} page={page} go={setPage} /> : null}<TopStatus data={data} go={setPage} openGame={openLibraryGame} /></header>
       <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'remote-play' ? <RemotePlayPage toast={setToast} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
+      {handheld ? <HandheldGuide page={page} /> : null}
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
-  </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {
+  </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} release={() => void window.launcher.releaseRemotePlay().catch(() => {})} page={delta => setPage(current => {
     const pages: Page[] = ['home', 'library', 'store', 'remote-play'];
     const index = pages.indexOf(current);
     return index === -1 ? pages[delta > 0 ? 0 : pages.length - 1] : pages[(index + delta + pages.length) % pages.length];

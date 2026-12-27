@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layouts, readLayout, typeInto } from './handheld';
+import { handheldZoom, layouts, readLayout, readLayoutPreference, typeInto } from './handheld';
 
 class FakeField {
   private current = ''; events: string[] = []; selectionStart: number | null = null; selectionEnd: number | null = null;
@@ -24,9 +24,21 @@ describe('handheld mode', () => {
   it('types at the end of fields without a caret, like number fields', () => {
     const f = field('12'); f.selectionStart = null; f.selectionEnd = null; typeInto(f, '3'); expect(f.value).toBe('123');
   });
-  it('reads only a saved handheld choice as handheld', () => {
-    expect(readLayout(storage('handheld'))).toBe('handheld');
-    expect(readLayout(storage('weird'))).toBe('desktop'); expect(readLayout(storage(null))).toBe('desktop');
-    expect(layouts.map(([value]) => value)).toEqual(['desktop', 'handheld']);
+  it('resolves Auto, the default, to Handheld only on a handheld or in Gaming Mode', () => {
+    expect(layouts.map(([value]) => value)).toEqual(['auto', 'handheld', 'desktop']);
+    expect(readLayoutPreference(storage(null))).toBe('auto'); expect(readLayoutPreference(storage('weird'))).toBe('auto');
+    expect(readLayout(storage(null), false)).toBe('desktop'); expect(readLayout(storage('auto'), true)).toBe('handheld');
+    expect(readLayout(storage('weird'), true)).toBe('handheld');
+    // A saved choice wins either way.
+    expect(readLayout(storage('handheld'), false)).toBe('handheld'); expect(readLayout(storage('desktop'), true)).toBe('desktop');
+    // Without the launcher bridge (as in this test) the device counts as a desktop.
+    expect(readLayout(storage(null))).toBe('desktop');
+  });
+  it('scales the launcher to about a 940 by 600 window, never below its own size', () => {
+    expect(handheldZoom(1280, 800)).toBe(1.33); // Steam Deck
+    expect(handheldZoom(1920, 1080)).toBe(1.8); // ROG Ally
+    expect(handheldZoom(2560, 1600)).toBe(2.67); // Legion Go
+    expect(handheldZoom(1100, 1400)).toBe(1.17); // Narrow windows scale by width.
+    expect(handheldZoom(800, 600)).toBe(1); expect(handheldZoom(0, 0)).toBe(1); expect(handheldZoom(9000, 9000)).toBe(3);
   });
 });

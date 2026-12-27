@@ -80,8 +80,19 @@ const api: LauncherApi = {
   },
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
   overlayShow: () => ipcRenderer.invoke('overlay-show'),
-  openRemotePlay: () => ipcRenderer.invoke('remote-play-open'),
+  showRemotePlay: (bounds, visible) => ipcRenderer.invoke('remote-play-show', bounds, visible),
+  hideRemotePlay: () => ipcRenderer.invoke('remote-play-hide'),
+  stopRemotePlay: () => ipcRenderer.invoke('remote-play-stop'),
+  focusRemotePlay: () => ipcRenderer.invoke('remote-play-focus'),
+  releaseRemotePlay: () => ipcRenderer.invoke('remote-play-release'),
+  fullscreenRemotePlay: () => ipcRenderer.invoke('remote-play-fullscreen'),
+  setRemotePlayTouch: (on) => ipcRenderer.invoke('remote-play-touch', on),
   signOutRemotePlay: () => ipcRenderer.invoke('remote-play-sign-out'),
+  onRemotePlayEnded: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('remote-play-ended', listener);
+    return () => ipcRenderer.removeListener('remote-play-ended', listener);
+  },
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
   setRuntimeChannel: (channel) => ipcRenderer.invoke('runtime-channel', channel),
   experimentalUwpStatus: () => ipcRenderer.invoke('experimental-uwp-status'),
@@ -152,6 +163,7 @@ const api: LauncherApi = {
   acceptXboxGameInvite: (id: string) => ipcRenderer.invoke('xbox-game-invite-accept', id),
   onXboxGameInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-game-invites', listener); return () => ipcRenderer.removeListener('xbox-game-invites', listener); },
   onXboxInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-invites', listener); return () => ipcRenderer.removeListener('xbox-invites', listener); },
+  isHandheldDevice: () => process.argv.includes('--xodus-handheld'),
   isDemoTour: () => process.env.XODUS_DEMO_TOUR === '1' && !process.env.XODUS_DEMO_CAPTURE_DIR,
 };
 

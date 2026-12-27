@@ -1,5 +1,5 @@
 export type Direction = 'up' | 'down' | 'left' | 'right';
-export type PadAction = Direction | 'accept' | 'back' | 'options' | 'previous-page' | 'next-page';
+export type PadAction = Direction | 'accept' | 'back' | 'options' | 'search' | 'previous-page' | 'next-page';
 type Rect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 type Pad = Pick<Gamepad, 'buttons' | 'axes'>;
 const directions: Direction[] = ['up', 'down', 'left', 'right'];
@@ -25,7 +25,8 @@ export class PadInput {
   private repeatAt = 0;
   reset() { this.armed = false; this.previous = []; this.direction = undefined; this.repeatAt = 0; }
   poll(pad: Pad, now: number): { action?: PadAction; scroll: number } {
-    const buttons = [1, 0, 2, 4, 5].map(index => pressed(pad, index));
+    // B, A, X, LB, RB, Y, and Menu (≡), which opens options like X does.
+    const buttons = [1, 0, 2, 4, 5, 3, 9].map(index => pressed(pad, index));
     const direction = padDirection(pad);
     const scroll = Math.abs(axis(pad, 3)) >= 0.3 ? axis(pad, 3) : 0;
     if (pressed(pad, 16)) { this.reset(); return { scroll: 0 }; } // Steam/Guide chords belong to Steam.
@@ -37,7 +38,7 @@ export class PadInput {
     const edge = buttons.findIndex((value, index) => value && !this.previous[index]);
     this.previous = buttons;
     let action: PadAction | undefined;
-    if (edge !== -1) action = (['back', 'accept', 'options', 'previous-page', 'next-page'] as const)[edge];
+    if (edge !== -1) action = (['back', 'accept', 'options', 'previous-page', 'next-page', 'search', 'options'] as const)[edge];
     if (direction !== this.direction) {
       this.direction = direction;
       this.repeatAt = now + 380;
@@ -72,7 +73,7 @@ export function navigationTarget<T>(from: Rect, targets: readonly { value: T; re
   return best;
 }
 
-type Options = { mode: (active: boolean) => void; back: () => void; page: (delta: number) => void };
+type Options = { mode: (active: boolean) => void; back: () => void; page: (delta: number) => void; release?: () => void };
 const controls = 'button,a[href],input:not([type="hidden"]),select,textarea,summary,[tabindex]';
 
 export function revealDelta(top: number, bottom: number, viewTop: number, viewBottom: number): number {
@@ -87,7 +88,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   const inputs = new Map<string, PadInput>();
   const returns = new WeakMap<Element, HTMLElement>();
   const sidebarReturns = new WeakMap<Element, HTMLElement>();
-  let active = false, stopped = false, frame = 0, previousTime = 0;
+  let active = false, stopped = false, frame = 0, previousTime = 0, releaseHeld = false;
   let scope: HTMLElement | Document = doc;
   let picker: HTMLElement | undefined;
   let escapeFromPad = false;
@@ -119,7 +120,9 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
     const rect = box.getBoundingClientRect(), viewport = parent.getBoundingClientRect();
     const hints = doc.querySelector('.gamepad-hints')?.getBoundingClientRect();
     const bottomInset = parent.matches('.page-scroll') && hints ? Math.max(10, viewport.bottom - hints.top + 8) : 10;
-    parent.scrollTop += revealDelta(rect.top, rect.bottom, viewport.top + parent.clientTop + 10, viewport.top + parent.clientTop + parent.clientHeight - bottomInset);
+    // Rectangles are in screen pixels and scroll offsets in page pixels, which differ while handheld mode scales the page.
+    const zoom = (parent as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1;
+    parent.scrollTop += revealDelta(rect.top, rect.bottom, viewport.top + parent.clientTop * zoom + 10, viewport.top + (parent.clientTop + parent.clientHeight) * zoom - bottomInset) / zoom;
   };
   const mark = () => {
     const element = active ? focused() : undefined;
@@ -140,7 +143,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   };
   const initial = (root: HTMLElement | Document) => candidates(root).find(element => element.hasAttribute('data-gamepad-initial'))
     ?? candidates(root).find(element => element.hasAttribute('data-gamepad-cancel'))
-    ?? candidates(root).find(element => element.matches('.sidebar .active')) ?? candidates(root)[0];
+    ?? candidates(root).find(element => element.matches('.sidebar .active, .handheld-tabs .active')) ?? candidates(root)[0];
   const ensureFocus = () => {
     const next = currentScope();
     if (next !== scope) {
@@ -276,6 +279,18 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
     options.back();
     pageFocus();
   };
+  /** Y: the page's search field. Choosing it opens the on-screen keyboard in handheld mode. */
+  const search = () => {
+    if (picker || currentScope() !== doc) return;
+    const field = [...doc.querySelectorAll<HTMLInputElement>('.page-scroll .pill-search input')].find(enabled);
+    if (!field) return;
+    focus(field);
+    field.click();
+  };
+  const command = (event: Event) => {
+    const value = (event as CustomEvent<unknown>).detail;
+    if (value === 'back') back(); else if (value === 'search') search();
+  };
   const action = (value: PadAction) => {
     ensureFocus();
     if (directions.includes(value as Direction)) {
@@ -285,7 +300,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
         // The sidebar and page are separate navigation regions. Their controls
         // need not line up vertically, so enter the page explicitly instead of
         // applying the strict within-region directional beam across that gap.
-        if (scope === doc && direction === 'right' && element.closest('.sidebar')) {
+        const enterPage = () => {
           const content = doc.querySelector<HTMLElement>('.page-scroll');
           if (content) {
             const targets = candidates(content);
@@ -297,8 +312,8 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
               ?? grid[0] ?? targets.find(target => target.closest('[data-gamepad-filters]')) ?? initial(content);
             focus(entry, true);
           }
-          return;
-        }
+        };
+        if (scope === doc && direction === 'right' && element.closest('.sidebar')) { enterPage(); return; }
         const actionRow = direction === 'left' || direction === 'right' ? element.closest<HTMLElement>('[data-gamepad-action-row]') : undefined;
         const region = scope === doc ? actionRow ?? element.closest<HTMLElement>('[data-gamepad-grid],[data-gamepad-filters],[data-gamepad-library-header],[data-gamepad-library-footer],[data-gamepad-detail],.page-scroll,.topbar') ?? scope : scope;
         const choose = (root: HTMLElement | Document) => navigationTarget(focusBox(element).getBoundingClientRect(), candidates(root).filter(target => target !== element)
@@ -334,6 +349,14 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
             if (parent) parent.scrollTop += Math.min(260, parent.clientHeight * 0.5);
           }
         }
+        // Handheld mode's top bar holds the page tabs: down enters the page and up from its top returns to the tab.
+        const handheldBar = scope === doc ? doc.querySelector<HTMLElement>('.handheld-shell .topbar') : null;
+        if (!target && handheldBar && direction === 'down' && handheldBar.contains(element)) { enterPage(); return; }
+        if (!target && handheldBar && direction === 'up' && element.closest('.page-scroll')) {
+          const shell = element.closest('.content-shell');
+          const tab = candidates(handheldBar).find(item => item.matches('.handheld-tabs .active')) ?? candidates(handheldBar)[0];
+          if (shell && tab) { sidebarReturns.set(shell, element); focus(tab); return; }
+        }
         if (!target && scope === doc && direction === 'left') {
           const shell = element.closest('.content-shell');
           const sidebar = doc.querySelector<HTMLElement>('.sidebar');
@@ -353,6 +376,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
       }
     } else if (value === 'accept') activate();
     else if (value === 'back') back();
+    else if (value === 'search') search();
     else if (value === 'options') {
       const origin = detailReturn && focused()?.closest('[data-gamepad-detail]')?.getAttribute('data-gamepad-detail') === detailReturn.id ? detailReturn.origin : focused();
       const trigger = origin?.closest('.library-card-wrap')?.querySelector<HTMLElement>('[data-game-menu-trigger]');
@@ -380,7 +404,13 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
       if (doc.hidden || !doc.hasFocus()) {
         if (active) blur();
         inputs.forEach(input => input.reset());
+        // Remote Play's stream has the controller: View + Menu together asks for it back. The main process
+        // acts only if the stream really has focus, never for a game's window.
+        const chord = !doc.hidden && [...(win.navigator.getGamepads?.() ?? [])].some(pad => Boolean(pad?.connected && pad.mapping === 'standard' && pressed(pad, 8) && pressed(pad, 9)));
+        if (chord && !releaseHeld) options.release?.();
+        releaseHeld = chord;
       } else {
+        releaseHeld = false;
         const pads = [...(win.navigator.getGamepads?.() ?? [])].filter((pad): pad is Gamepad => Boolean(pad?.connected && pad.mapping === 'standard'));
         const present = new Set<string>();
         let handled = false;
@@ -405,6 +435,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   win.addEventListener('pointermove', pointerMove, true);
   win.addEventListener('keydown', keyboard, true);
   win.addEventListener('blur', blur);
+  win.addEventListener('xodus-pad-command', command);
   doc.addEventListener('visibilitychange', blur);
   frame = win.requestAnimationFrame(tick);
   return () => {
@@ -412,6 +443,6 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
     win.removeEventListener('pointerdown', pointer, true);
     win.removeEventListener('pointermove', pointerMove, true);
     win.removeEventListener('keydown', keyboard, true);
-    win.removeEventListener('blur', blur); doc.removeEventListener('visibilitychange', blur);
+    win.removeEventListener('blur', blur); win.removeEventListener('xodus-pad-command', command); doc.removeEventListener('visibilitychange', blur);
   };
 }

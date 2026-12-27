@@ -418,6 +418,14 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .remote-play-tips svg { width: 20px; color: var(--muted); }
 .remote-play-tips h3 { margin: 0 0 4px; font-size: 12px; }
 .remote-play-tips p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+/* While streaming, the page is a toolbar and a stage that the stream's view covers. No entry animation, so the view lines up at once. */
+.remote-play-page.streaming { height: 100%; max-width: none; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 14px 20px 18px; animation: none; }
+.remote-play-toolbar { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.remote-play-toolbar h1 { margin: 0 auto 0 0; display: flex; align-items: center; gap: 10px; font-size: 20px; white-space: nowrap; }
+.remote-play-toolbar h1 svg { width: 22px; color: var(--muted); }
+.remote-play-toolbar .secondary[aria-pressed="true"] { background: rgba(var(--accent-rgb, 101, 169, 69), .22); border-color: rgba(var(--accent-rgb, 101, 169, 69), .6); }
+.remote-play-stage { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 6px; background: #080a0c; color: #b4b8bf; font-size: 13px; }
+.remote-play-stage svg { width: 26px; height: 26px; }
 
 .download-list { display: grid; gap: 9px; }
 .download-item { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 13px; padding: 17px; background: var(--surface); border: 1px solid var(--line); }

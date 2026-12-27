@@ -480,10 +480,23 @@ export interface LauncherApi {
   overlayHide(): Promise<void>;
   /** Opens the overlay now, even without a running game. */
   overlayShow(): Promise<void>;
-  /** Opens Xbox Remote Play, Microsoft's player for streaming your console, in its own window. */
-  openRemotePlay(): Promise<void>;
-  /** Forgets the Microsoft sign-in the Remote Play window keeps. */
+  /** Starts Xbox Remote Play, or shows the running stream, over the Remote Play page's stage (window pixels). `visible` is false while a Nexus K menu needs that space. */
+  showRemotePlay(bounds: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void>;
+  /** Another page is open; the stream keeps running out of sight. */
+  hideRemotePlay(): Promise<void>;
+  stopRemotePlay(): Promise<void>;
+  /** The controller and keyboard go to the stream. */
+  focusRemotePlay(): Promise<void>;
+  /** The controller and keyboard come back to Nexus K, when the stream has them. */
+  releaseRemotePlay(): Promise<void>;
+  /** The stream covers the whole window, full screen, or goes back to the page. */
+  fullscreenRemotePlay(): Promise<void>;
+  /** Shows Nexus K's on-screen touch controller over the stream. */
+  setRemotePlayTouch(on: boolean): Promise<void>;
+  /** Forgets Remote Play's own saved Microsoft sign-in and ends the stream. */
   signOutRemotePlay(): Promise<void>;
+  /** The stream ended on its own, such as when its page crashed. */
+  onRemotePlayEnded(callback: () => void): () => void;
   /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
   overlayRebind(): Promise<string>;
   setRuntimeChannel(channel: RuntimeChannel): Promise<RuntimeStatus>;
@@ -505,6 +518,8 @@ export interface LauncherApi {
   removeBackgroundVideo(): Promise<void>;
   importBackgroundImage(): Promise<string | null>;
   removeBackgroundImage(): Promise<void>;
+  /** A handheld PC or Steam's Gaming Mode, where the Auto layout is Handheld. */
+  isHandheldDevice(): boolean;
   isDemoTour(): boolean;
   getXboxFriends(): Promise<XboxFriend[]>;
   getXboxInbox(): Promise<XboxConversation[]>;

@@ -1,23 +1,58 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Handheld mode: bigger touch targets and an on-screen keyboard for text fields.
+ * Handheld mode: a controller- and touch-first launcher for handhelds such as the Steam Deck.
+ * Pages become tabs along the top that LB and RB switch, a button guide runs along the bottom,
+ * the whole launcher is scaled to the screen, and text fields open an on-screen keyboard.
  * Mouse and keyboard keep working. Saved on this device, like Appearance.
  */
 export type Layout = 'desktop' | 'handheld';
-export const layouts: [Layout, string][] = [['desktop', 'Desktop'], ['handheld', 'Handheld']];
+export type LayoutPreference = Layout | 'auto';
+export const layouts: [LayoutPreference, string][] = [['auto', 'Auto'], ['handheld', 'Handheld'], ['desktop', 'Desktop']];
 const layoutKey = 'xodus-nexus.layout';
 const storageOf = (storage?: Storage) => storage ?? window.localStorage;
+/** A known handheld, or Steam's Gaming Mode; the main process checks. */
+function handheldDevice(): boolean {
+  try { return window.launcher?.isHandheldDevice?.() === true; } catch { return false; }
+}
 
-export function readLayout(storage?: Storage): Layout {
-  try { return storageOf(storage).getItem(layoutKey) === 'handheld' ? 'handheld' : 'desktop'; } catch { return 'desktop'; }
+export function readLayoutPreference(storage?: Storage): LayoutPreference {
+  try { const value = storageOf(storage).getItem(layoutKey); return value === 'handheld' || value === 'desktop' ? value : 'auto'; } catch { return 'auto'; }
+}
+/** Auto is Handheld on a handheld and in Gaming Mode, otherwise Desktop. */
+export function readLayout(storage?: Storage, device = handheldDevice()): Layout {
+  const preference = readLayoutPreference(storage);
+  return preference === 'auto' ? device ? 'handheld' : 'desktop' : preference;
+}
+
+/** Scales the launcher to show about as much as a 940 by 600 window would, on any screen. */
+export function handheldZoom(width: number, height: number): number {
+  if (!(width > 0 && height > 0)) return 1;
+  return Math.round(Math.max(1, Math.min(3, height / 600, width / 940)) * 100) / 100;
+}
+const scaleProperties = ['--hh-zoom', '--hh-vw', '--hh-vh'];
+let resizeListening = false;
+function applyScale(root: HTMLElement): void {
+  const zoom = handheldZoom(window.innerWidth, window.innerHeight);
+  // CSS zoom also scales vw and vh, so the stylesheet sizes by these instead.
+  root.style.setProperty('--hh-zoom', String(zoom));
+  root.style.setProperty('--hh-vw', `${window.innerWidth / zoom}px`);
+  root.style.setProperty('--hh-vh', `${window.innerHeight / zoom}px`);
 }
 export function applyLayout(layout: Layout, root: HTMLElement = document.documentElement): void {
-  if (layout === 'handheld') root.dataset.layout = 'handheld'; else delete root.dataset.layout;
+  if (layout !== 'handheld') { delete root.dataset.layout; scaleProperties.forEach(name => root.style.removeProperty(name)); return; }
+  root.dataset.layout = 'handheld';
+  applyScale(root);
+  if (!resizeListening) { resizeListening = true; window.addEventListener('resize', () => { if (root.dataset.layout === 'handheld') applyScale(root); }); }
 }
-export function saveLayout(layout: Layout, storage?: Storage): void {
-  applyLayout(layout);
-  try { storageOf(storage).setItem(layoutKey, layout); } catch { /* Applies for this session only. */ }
+/** The handheld scale, to turn screen positions (mouse events, element rectangles) into page lengths. */
+export function viewportZoom(root: HTMLElement | undefined = typeof document === 'undefined' ? undefined : document.documentElement): number {
+  const zoom = Number(root?.style.getPropertyValue('--hh-zoom'));
+  return root?.dataset.layout === 'handheld' && zoom > 0 ? zoom : 1;
+}
+export function saveLayout(preference: LayoutPreference, storage?: Storage): void {
+  try { storageOf(storage).setItem(layoutKey, preference); } catch { /* Applies for this session only. */ }
+  applyLayout(preference === 'auto' ? handheldDevice() ? 'handheld' : 'desktop' : preference);
   window.dispatchEvent(new Event('xodus-layout'));
 }
 /** The launcher window only; the overlay keeps its own compact layout. */
@@ -25,10 +60,23 @@ export function applySavedLayout(): void {
   applyLayout(readLayout());
   window.addEventListener('storage', event => { if (event.key === layoutKey) { applyLayout(readLayout()); window.dispatchEvent(new Event('xodus-layout')); } });
 }
+/** The layout in use, Auto resolved. */
 export function useLayout(): Layout {
   const [layout, setLayout] = useState(() => readLayout());
   useEffect(() => { const sync = () => setLayout(readLayout()); window.addEventListener('xodus-layout', sync); return () => window.removeEventListener('xodus-layout', sync); }, []);
   return layout;
+}
+/** The choice in Settings, Auto included. */
+export function useLayoutPreference(): LayoutPreference {
+  const [preference, setPreference] = useState(() => readLayoutPreference());
+  useEffect(() => { const sync = () => setPreference(readLayoutPreference()); window.addEventListener('xodus-layout', sync); return () => window.removeEventListener('xodus-layout', sync); }, []);
+  return preference;
+}
+
+export type PadCommand = 'back' | 'search';
+/** The handheld guide's touch buttons do what the same controller button does. */
+export function padCommand(command: PadCommand): void {
+  window.dispatchEvent(new CustomEvent<PadCommand>('xodus-pad-command', { detail: command }));
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement;

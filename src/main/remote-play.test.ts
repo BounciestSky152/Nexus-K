@@ -95,6 +95,7 @@ describe('Remote Play', () => {
           expect((init.headers as Record<string, string>)['X-MS-Device-Info']).toContain('Microsoft.GamingApp');
           return json({ sessionPath: 'v5/sessions/home/ABC-123' });
         case 'GET /v5/sessions/home/ABC-123/state': return json({ state: states.shift() });
+        case 'GET /v5/sessions/home/ABC-123/configuration': return json({ keepAlivePulseInSeconds: 30 });
         case 'POST /v5/sessions/home/ABC-123/sdp': expect(JSON.parse(body)).toMatchObject({ messageType: 'offer', sdp: 'v=0 offer' }); return new Response(null, { status: 202 });
         case 'GET /v5/sessions/home/ABC-123/sdp':
           if (!sdpReady) { sdpReady = true; return new Response(null, { status: 204 }); }
@@ -123,6 +124,7 @@ describe('Remote Play', () => {
     expect(JSON.parse(readFileSync(file, 'utf8')).refreshToken).toBe('refresh-2');
     await expect(later.start('../etc')).rejects.toThrow('not available');
     const session = await later.start('F4001');
+    expect(calls.indexOf('GET https://uks.core.gssv-play-prodxhome.xboxlive.com/v5/sessions/home/ABC-123/configuration')).toBeGreaterThan(calls.lastIndexOf('GET https://uks.core.gssv-play-prodxhome.xboxlive.com/v5/sessions/home/ABC-123/state'));
     expect(await later.sdp(session, 'v=0 offer')).toBe('v=0 answer');
     expect(await later.ice(session, [{ candidate: 'candidate:1 1 udp 1 10.0.0.2 5000 typ host', sdpMid: '0', sdpMLineIndex: 0, extra: 'dropped' }]))
       .toEqual([{ candidate: 'a=candidate:1 1 UDP 100 192.168.1.20 9002 typ host ', sdpMid: '0', sdpMLineIndex: 0 }, { candidate: 'a=end-of-candidates', sdpMid: '0', sdpMLineIndex: 0 }]);

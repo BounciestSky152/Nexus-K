@@ -4,7 +4,8 @@ import { clientMetadataReport, inputReport, NEUTRAL, rumbleReport, type FrameTim
 // The Remote Play player: a WebRTC connection to the console with its four data channels, played in
 // Nexus K's own video element. Protocol as in the MIT-licensed xbox-xcloud-player project.
 
-export type StreamStatus = 'starting' | 'connecting' | 'playing' | 'ended';
+/** 'waiting': connected, but the console's picture has not arrived yet. */
+export type StreamStatus = 'starting' | 'connecting' | 'waiting' | 'playing' | 'ended';
 
 /** The main process's side: Xbox's streaming service, which carries the offer and candidates. */
 export interface StreamService {
@@ -33,6 +34,9 @@ export class RemoteStream {
   private handshaken = false;
   private lastTiming = 0;
   private closed = false;
+  private connected = false;
+  private pictured = false;
+  private answerVideo = '';
   private readonly cv = { prefix: crypto.randomUUID().replace(/-/g, ''), count: 0 };
 
   constructor(private readonly options: {
@@ -84,17 +88,25 @@ export class RemoteStream {
     peer.onconnectionstatechange = () => {
       const state = peer.connectionState;
       window.clearTimeout(lost);
-      if (state === 'connected') this.options.status('playing');
+      if (state === 'connected') { this.connected = true; this.options.status(this.pictured ? 'playing' : 'waiting'); if (!this.pictured) this.watchStats(); }
       else if (state === 'failed') this.end('The connection to your console was lost.');
       else if (state === 'disconnected') lost = window.setTimeout(() => this.end('The connection to your console was lost.'), 10_000);
     };
     peer.addTransceiver('audio', { direction: 'sendrecv' });
-    peer.addTransceiver('video', { direction: 'recvonly' });
+    const video = peer.addTransceiver('video', { direction: 'recvonly' });
+    // Xbox consoles stream H.264, so offer only H.264 (Main profile first), as Microsoft's own player does.
+    try {
+      const rank = (codec: { sdpFmtpLine?: string }) => { const profile = /profile-level-id=([0-9a-f]{2})/i.exec(codec.sdpFmtpLine ?? '')?.[1]?.toLowerCase(); return profile === '4d' ? 0 : profile === '42' ? 1 : 2; };
+      const codecs = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
+      const h264 = codecs.filter(codec => codec.mimeType.toLowerCase() === 'video/h264' && rank(codec) < 2).sort((a, b) => rank(a) - rank(b));
+      if (h264.length) video.setCodecPreferences([...h264, ...codecs.filter(codec => /^video\/(rtx|red|ulpfec)$/i.test(codec.mimeType))]);
+    } catch { /* Keep the browser's own codec order. */ }
     const offer = await peer.createOffer();
     const sdp = (offer.sdp ?? '').replace('useinbandfec=1', 'useinbandfec=1; stereo=1');
     await peer.setLocalDescription({ type: 'offer', sdp });
     const answer = await this.options.service.offer(session, sdp);
     if (this.closed) return;
+    this.answerVideo = answerSummary(answer);
     await peer.setRemoteDescription({ type: 'answer', sdp: answer });
     await gathered;
     if (this.closed) return;
@@ -116,6 +128,29 @@ export class RemoteStream {
     video.srcObject = this.picture;
     void video.play().catch(() => undefined);
     this.watchFrames(video);
+  }
+
+  /** What the connection is doing, for when the console's picture does not arrive. No addresses. */
+  async details(): Promise<string> {
+    const state = (name: Channel) => this.channels.get(name)?.readyState ?? 'none';
+    const lines = [`connection ${this.peer?.connectionState ?? 'none'} · message ${state('message')} · control ${state('control')} · input ${state('input')} · console handshake ${this.handshaken ? 'yes' : 'no'}`];
+    try {
+      const stats = await this.peer?.getStats();
+      const codecs = new Map<string, string>(), candidates = new Map<string, string>();
+      let video = 'video: nothing received', audio = '', route = '';
+      stats?.forEach(report => {
+        if (report.type === 'codec') codecs.set(report.id, `${String(report.mimeType).split('/')[1]}${/profile-level-id=(\w+)/.exec(report.sdpFmtpLine ?? '')?.[1] ? ` ${/profile-level-id=(\w+)/.exec(report.sdpFmtpLine)![1]}` : ''}`);
+        if (report.type === 'local-candidate' || report.type === 'remote-candidate') candidates.set(report.id, `${report.candidateType}/${report.protocol}`);
+      });
+      stats?.forEach(report => {
+        if (report.type === 'inbound-rtp' && report.kind === 'video') video = `video ${codecs.get(report.codecId) ?? 'unknown'} · packets ${report.packetsReceived ?? 0} (lost ${report.packetsLost ?? 0}) · frames ${report.framesReceived ?? 0} received, ${report.framesDecoded ?? 0} decoded, ${report.keyFramesDecoded ?? 0} key · ${report.frameWidth ?? 0}x${report.frameHeight ?? 0}`;
+        if (report.type === 'inbound-rtp' && report.kind === 'audio') audio = `audio packets ${report.packetsReceived ?? 0}`;
+        if (report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded') route = `route ${candidates.get(report.localCandidateId) ?? '?'} to ${candidates.get(report.remoteCandidateId) ?? '?'}`;
+      });
+      lines.push([video, audio, route].filter(Boolean).join(' · '));
+    } catch { lines.push('statistics unavailable'); }
+    lines.push(`console's answer: video ${this.answerVideo || 'none'}`);
+    return lines.join('\n');
   }
 
   setVolume(volume: number): void { this.audio.volume = Math.min(1, Math.max(0, volume)); }
@@ -162,10 +197,30 @@ export class RemoteStream {
   }
 
   private startControl(): void {
+    const keyframe = () => this.json('control', { message: 'videoKeyframeRequested', ifrRequested: true });
     this.json('control', { message: 'authorizationRequest', accessKey: '4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E' });
     this.json('control', { message: 'gamepadChanged', gamepadIndex: 0, wasAdded: false });
     window.setTimeout(() => this.json('control', { message: 'gamepadChanged', gamepadIndex: 0, wasAdded: true }), 500);
-    this.timers.push(window.setInterval(() => this.json('control', { message: 'videoKeyframeRequested', ifrRequested: true }), 5000));
+    window.setTimeout(keyframe, 1000);
+    this.timers.push(window.setInterval(keyframe, 5000));
+  }
+
+  /** The first frame of the console's picture: the stream is playing. */
+  private showPicture(): void {
+    if (this.pictured) return;
+    this.pictured = true;
+    if (this.connected && !this.closed) this.options.status('playing');
+  }
+
+  /** While the picture has not arrived, checks for decoded frames (the page may be showing something else). */
+  private watchStats(): void {
+    const timer = window.setInterval(() => {
+      if (this.closed || this.pictured) { window.clearInterval(timer); return; }
+      void this.peer?.getStats().then(stats => stats.forEach(report => {
+        if (report.type === 'inbound-rtp' && report.kind === 'video' && report.framesDecoded > 0) this.showPicture();
+      })).catch(() => undefined);
+    }, 1000);
+    this.timers.push(timer);
   }
 
   private startInput(): void {
@@ -182,6 +237,7 @@ export class RemoteStream {
     const frame = (_now: number, info: VideoFrameCallbackMetadata) => {
       if (this.closed || this.video !== video) return;
       video.requestVideoFrameCallback(frame);
+      this.showPicture();
       if (performance.now() - this.lastTiming < 30_000) return;
       this.lastTiming = performance.now();
       const received = info.receiveTime ?? info.expectedDisplayTime;
@@ -207,4 +263,19 @@ export class RemoteStream {
     }
     return `${this.cv.prefix}.${++this.cv.count}`;
   }
+}
+
+/** The console's answer for video, for the connection details: direction and codecs, or rejected. */
+export function answerSummary(sdp: string): string {
+  const section = sdp.split(/\r?\n(?=m=)/).find(part => part.startsWith('m=video'));
+  if (!section) return 'missing';
+  const lines = section.split(/\r?\n/);
+  const [, port, , ...types] = lines[0].trim().split(' ');
+  const codecs = types.map(type => {
+    const name = lines.find(line => line.startsWith(`a=rtpmap:${type} `))?.split(' ')[1]?.split('/')[0] ?? type;
+    const profile = /profile-level-id=(\w+)/.exec(lines.find(line => line.startsWith(`a=fmtp:${type} `)) ?? '')?.[1];
+    return profile ? `${name} ${profile}` : name;
+  });
+  const direction = lines.find(line => /^a=(sendonly|recvonly|sendrecv|inactive)$/.test(line.trim()))?.trim().slice(2) ?? 'unknown';
+  return `${port === '0' ? 'rejected' : direction} · ${[...new Set(codecs)].join(', ') || 'no codecs'}`;
 }

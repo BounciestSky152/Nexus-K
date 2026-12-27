@@ -229,7 +229,11 @@ export class RemotePlayService {
     const deadline = this.now() + 120_000;
     for (;;) {
       const status = await this.gssv(entry.stream, 'GET', `${entry.path}/state`) as { state?: unknown; errorDetails?: { code?: unknown; message?: unknown } };
-      if (status.state === 'Provisioned') return;
+      if (status.state === 'Provisioned') {
+        // Like Microsoft's players, read the session's configuration before sending the offer.
+        await this.gssv(entry.stream, 'GET', `${entry.path}/configuration`).catch(() => undefined);
+        return;
+      }
       if (status.state === 'ReadyToConnect') {
         const transfer = await this.token({ grant_type: 'refresh_token', refresh_token: (await this.signedIn()).refreshToken, scope: TRANSFER_SCOPE });
         await this.gssv(entry.stream, 'POST', `${entry.path}/connect`, { userToken: transfer.access_token });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
-import { Gamepad2, Hand, LoaderCircle, LogIn, LogOut, Maximize, Minimize, MonitorPlay, Power, RefreshCw, Settings2, Square } from 'lucide-react';
+import { Copy, Gamepad2, Hand, LoaderCircle, LogIn, LogOut, Maximize, Minimize, MonitorPlay, Power, RefreshCw, Settings2, Square } from 'lucide-react';
 import type { RemotePlayAccount, RemotePlayConsole } from '../shared/types';
 import { BUTTON, mergePads, NEUTRAL, padState, type PadState } from './remote-play-protocol';
 import { RemoteStream, type StreamStatus } from './remote-play-stream';
@@ -177,7 +177,7 @@ function RemoteStage({ live }: { live: Live }) {
     <div className={`remote-play-stage${full ? ' full' : ''}`} ref={stage}>
       <video ref={video} playsInline muted onClick={() => capture(true)} />
       {touch && live.status === 'playing' && live.captured ? <TouchController /> : null}
-      {live.status !== 'playing' ? <div className="remote-play-cover"><LoaderCircle className="spin" /><span>{live.status === 'starting' ? `Waking up ${live.console.name}…` : 'Connecting…'}</span></div> : null}
+      {live.status !== 'playing' ? <StreamCover live={live} /> : null}
       {paused ? <div className="remote-play-cover paused">
         <Gamepad2 /><h2>Your controller is in Nexus K</h2><p>The game keeps running. Go back to it when you are ready.</p>
         <div className="remote-play-cover-actions">
@@ -188,6 +188,29 @@ function RemoteStage({ live }: { live: Live }) {
       </div> : null}
     </div>
   </main>;
+}
+
+// Shown until the console's picture arrives. If it does not, says what the connection is doing.
+function StreamCover({ live }: { live: Live }) {
+  const [details, setDetails] = useState<string>();
+  useEffect(() => {
+    setDetails(undefined);
+    if (live.status !== 'waiting') return;
+    let cancelled = false, timer = 0;
+    const update = async () => { const text = await live.stream.details(); if (cancelled) return; setDetails(text); timer = window.setTimeout(() => void update(), 2000); };
+    timer = window.setTimeout(() => void update(), 15_000);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [live.status, live.stream]);
+  if (!details) return <div className="remote-play-cover"><LoaderCircle className="spin" /><span>{live.status === 'starting' ? `Waking up ${live.console.name}…` : live.status === 'waiting' ? `Connected. Waiting for the picture from ${live.console.name}…` : 'Connecting…'}</span></div>;
+  return <div className="remote-play-cover">
+    <MonitorPlay /><h2>No picture from {live.console.name} yet</h2>
+    <p>Nexus K is connected, but your console has not sent its picture. Copy these details to share them.</p>
+    <pre className="remote-play-details">{details}</pre>
+    <div className="remote-play-cover-actions">
+      <button className="secondary" onClick={() => void navigator.clipboard.writeText(details).catch(() => undefined)}><Copy />Copy details</button>
+      <button className="secondary" onClick={stopStream}><Square />Disconnect</button>
+    </div>
+  </div>;
 }
 
 // The on-screen controller. It plays as one more controller alongside any real ones.

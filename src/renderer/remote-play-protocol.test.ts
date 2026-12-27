@@ -48,3 +48,13 @@ describe('Remote Play input reports', () => {
     expect(rumbleReport(new Uint8Array(13).buffer)).toBeUndefined();
   });
 });
+
+describe('Remote Play connection details', async () => {
+  const { answerSummary } = await import('./remote-play-stream');
+  it('summarises the console\'s answer for video', () => {
+    const sdp = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\nm=video 9 UDP/TLS/RTP/SAVPF 102 103\r\na=sendonly\r\na=rtpmap:102 H264/90000\r\na=fmtp:102 packetization-mode=1;profile-level-id=4d001f\r\na=rtpmap:103 rtx/90000\r\n';
+    expect(answerSummary(sdp)).toBe('sendonly · H264 4d001f, rtx');
+    expect(answerSummary(sdp.replace('m=video 9', 'm=video 0'))).toBe('rejected · H264 4d001f, rtx');
+    expect(answerSummary('v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n')).toBe('missing');
+  });
+});

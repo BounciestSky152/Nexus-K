@@ -447,6 +447,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .remote-play-cover h2 { margin: 4px 0 0; color: #f2f3f4; font-size: 18px; }
 .remote-play-cover p { margin: 0 0 8px; color: #b4b8bf; font-size: 12px; }
 .remote-play-cover-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.remote-play-details { max-width: min(680px, 100%); margin: 0 0 8px; padding: 10px 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .12); border-radius: 4px; background: rgba(255, 255, 255, .06); color: #c9ccd1; font: 11px/1.55 ui-monospace, "SFMono-Regular", Menlo, monospace; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 /* The on-screen controller, sized to the stream (cqmin is 1% of the stream's shorter side). */
 .remote-touch { position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none; }
 .remote-touch .touch-control, .remote-touch .touch-stick { all: unset; position: absolute; box-sizing: border-box; display: grid; place-items: center; width: 10cqmin; height: 10cqmin; border: .35cqmin solid rgba(255, 255, 255, .4); border-radius: 50%; background: rgba(255, 255, 255, .13); color: rgba(255, 255, 255, .9); font: 700 3.2cqmin/1 system-ui, sans-serif; pointer-events: auto; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; }

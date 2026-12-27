@@ -1,48 +1,147 @@
+import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('electron', () => ({ WebContentsView: class {}, session: {}, shell: {} }));
-const { microsoftPage, remotePlayPermission, remotePlayUserAgent, stageBounds, xboxPage, REMOTE_PLAY_URL } = await import('./remote-play.js');
+vi.mock('electron', () => ({ BrowserWindow: class {}, net: {}, shell: {}, session: { fromPartition: () => ({ clearStorageData: async () => undefined }) } }));
+const { microsoftPage, remoteConsoles, requestSignature, RemotePlayService, withTeredoCandidates, XBOX_APP } = await import('./remote-play.js');
 
-describe('Remote Play window rules', () => {
-  it('stays on the Xbox player and Microsoft sign-in pages', () => {
-    expect(microsoftPage(REMOTE_PLAY_URL)).toBe(true);
-    for (const url of ['https://www.xbox.com/en-US/play/consoles/launch/F4001ABCDEF', 'https://login.live.com/oauth20_authorize.srf?x=1',
-      'https://login.microsoftonline.com/consumers/', 'https://account.microsoft.com/', 'https://sisu.xboxlive.com/connect', 'https://xbox.com/'])
-      expect(microsoftPage(url), url).toBe(true);
-    for (const url of ['http://www.xbox.com/play', 'https://www.xbox.com.evil.example/', 'https://evilxbox.com/', 'https://example.com/?next=https://www.xbox.com',
-      'javascript:alert(1)', 'file:///etc/passwd', 'not a url', 'https://github.com/'])
-      expect(microsoftPage(url), url).toBe(false);
+describe('Remote Play', () => {
+  it('allows only Microsoft sign-in pages in the sign-in window', () => {
+    expect(microsoftPage('https://login.live.com/oauth20_authorize.srf?x=1')).toBe(true);
+    expect(microsoftPage('https://account.microsoft.com/')).toBe(true);
+    expect(microsoftPage('http://login.live.com/')).toBe(false);
+    expect(microsoftPage('https://live.com.example.net/')).toBe(false);
+    expect(microsoftPage('not a url')).toBe(false);
   });
 
-  it('gives permissions only to xbox.com, and the microphone but never the camera', () => {
-    expect(xboxPage('https://www.xbox.com/en-US/play/consoles')).toBe(true);
-    // xbox.com redirects browsers here.
-    expect(xboxPage('https://play.xbox.com/en-US/play/consoles')).toBe(true);
-    expect(remotePlayPermission('pointerLock', 'https://play.xbox.com')).toBe(true);
-    expect(xboxPage('https://dev.play.xbox.com/')).toBe(false);
-    expect(xboxPage('https://login.live.com/')).toBe(false);
-    for (const permission of ['fullscreen', 'pointerLock', 'keyboardLock', 'clipboard-sanitized-write'])
-      expect(remotePlayPermission(permission, 'https://www.xbox.com'), permission).toBe(true);
-    expect(remotePlayPermission('media', 'https://www.xbox.com', ['audio'])).toBe(true);
-    expect(remotePlayPermission('media', 'https://www.xbox.com', ['audio', 'video'])).toBe(false);
-    expect(remotePlayPermission('media', 'https://www.xbox.com', ['video'])).toBe(false);
-    expect(remotePlayPermission('media', 'https://www.xbox.com')).toBe(false);
-    for (const permission of ['notifications', 'geolocation', 'display-capture', 'openExternal', 'clipboard-read'])
-      expect(remotePlayPermission(permission, 'https://www.xbox.com'), permission).toBe(false);
-    expect(remotePlayPermission('fullscreen', 'https://login.live.com')).toBe(false);
-    expect(remotePlayPermission('media', 'https://example.com', ['audio'])).toBe(false);
+  it('signs requests the way Xbox Live expects', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const now = Date.UTC(2026, 11, 27, 4, 0, 0);
+    const header = Buffer.from(requestSignature('https://sisu.xboxlive.com/authorize?ignored=1', '', '{"a":1}', privateKey, now), 'base64');
+    expect(header.length).toBe(76);
+    expect(header.readInt32BE(0)).toBe(1);
+    const filetime = header.readBigUInt64BE(4);
+    expect(filetime).toBe((BigInt(now / 1000) + 11644473600n) * 10000000n);
+    const zero = Buffer.alloc(1), time = header.subarray(4, 12);
+    const signed = Buffer.concat([header.subarray(0, 4), zero, time, zero, Buffer.from('POST'), zero, Buffer.from('/authorize'), zero, zero, Buffer.from('{"a":1}'), zero]);
+    expect(verify('sha256', signed, { key: createPublicKey(publicKey.export({ format: 'pem', type: 'spki' })), dsaEncoding: 'ieee-p1363' }, header.subarray(12))).toBe(true);
   });
 
-  it('presents Microsoft Edge on Windows at the Chromium version Electron runs', () => {
-    const agent = remotePlayUserAgent('142.0.7444.59');
-    expect(agent).toBe('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0');
-    expect(agent).not.toMatch(/Electron|Linux/);
+  it('lists consoles with friendly names and power states, skipping anything malformed', () => {
+    expect(remoteConsoles({ results: [
+      { serverId: 'F4001A2B', deviceName: 'Living Room', consoleType: 'XboxSeriesX', powerState: 'ConnectedStandby' },
+      { serverId: 'F4002', deviceName: '', consoleType: 'XboxOneS', powerState: 'On' },
+      { serverId: 'F4003', deviceName: 'Den', consoleType: 'XboxFutureThing', powerState: 'Off' },
+      { serverId: 'bad id!', deviceName: 'Nope' }, null, 'x',
+    ] })).toEqual([
+      { id: 'F4001A2B', name: 'Living Room', kind: 'Xbox Series X', power: 'sleeping' },
+      { id: 'F4002', name: 'Xbox One S', kind: 'Xbox One S', power: 'on' },
+      { id: 'F4003', name: 'Den', kind: 'Xbox Future Thing', power: 'off' },
+    ]);
+    expect(remoteConsoles(undefined)).toEqual([]);
   });
-  it('keeps the stream inside the window, and ignores anything that is not a rectangle', () => {
-    const window = { width: 1280, height: 800 };
-    expect(stageBounds({ x: 20.4, y: 120, width: 1240, height: 600.6 }, window)).toEqual({ x: 20, y: 120, width: 1240, height: 601 });
-    expect(stageBounds({ x: -40, y: 700, width: 400, height: 300 }, window)).toEqual({ x: 0, y: 700, width: 360, height: 100 });
-    expect(stageBounds({ x: 1200, y: 10, width: 400, height: 50 }, window)).toEqual({ x: 1200, y: 10, width: 80, height: 50 });
-    for (const bad of [undefined, null, 'x', { x: 1, y: 2, width: 'wide', height: 3 }, { x: 0, y: 0, width: 0, height: 10 }, { x: 1280, y: 0, width: 10, height: 10 }, { x: Number.NaN, y: 0, width: 5, height: 5 }]) expect(stageBounds(bad, window)).toBeUndefined();
+
+  it('also offers the public IPv4 address hidden in a Teredo candidate', () => {
+    const teredo = { candidate: 'a=candidate:2 1 UDP 1 2001:0:338c:24f4:43b:30e3:d2f7:ab34 9002 typ host ', sdpMid: '0', sdpMLineIndex: 0 };
+    const local = { candidate: 'a=candidate:1 1 UDP 100 192.168.1.20 9002 typ host ', sdpMid: '0', sdpMLineIndex: 0 };
+    expect(withTeredoCandidates([local, teredo]).map(item => item.candidate)).toEqual([local.candidate, teredo.candidate,
+      'a=candidate:10 1 UDP 1 45.8.84.203 9002 typ host ', 'a=candidate:11 1 UDP 1 45.8.84.203 53020 typ host ']);
+    expect(withTeredoCandidates([{ ...teredo, candidate: 'a=candidate:2 1 UDP 1 2001::338c:24f4:43b:30e3:d2f7:ab34 9002 typ host ' }])).toHaveLength(3);
+    expect(withTeredoCandidates([{ ...teredo, candidate: 'a=candidate:2 1 UDP 1 2002::1 9002 typ host ' }])).toHaveLength(1);
+  });
+
+  it('signs in, lists consoles, starts a session and swaps the offer and candidates', async () => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'remote-play-'));
+    const file = path.join(folder, 'remote-play.json');
+    const calls: string[] = [];
+    let states = ['Provisioning', 'Provisioned'], sdpReady = false;
+    const json = (value: unknown, init: ResponseInit = {}) => new Response(JSON.stringify(value), { status: 200, ...init, headers: { 'content-type': 'application/json', ...init.headers } });
+    const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET', route = `${method} ${url.replace(/\?.*$/, '')}`;
+      calls.push(route);
+      const body = typeof init.body === 'string' ? init.body : '';
+      if (url.includes('.xboxlive.com/') && method === 'POST' && /(device|sisu|xsts)\.auth|sisu\./.test(url)) expect((init.headers as Record<string, string>).Signature).toMatch(/^[A-Za-z0-9+/]+=*$/);
+      switch (route) {
+        case 'POST https://device.auth.xboxlive.com/device/authenticate': return json({ Token: 'device-token' });
+        case 'POST https://sisu.xboxlive.com/authenticate':
+          expect(JSON.parse(body)).toMatchObject({ AppId: XBOX_APP.appId, RedirectUri: XBOX_APP.redirect, DeviceToken: 'device-token', Query: { code_challenge_method: 'S256' } });
+          return json({ MsaOauthRedirect: 'https://login.live.com/oauth20_authorize.srf?client_id=x' }, { headers: { 'X-SessionId': 'session' } });
+        case 'POST https://login.live.com/oauth20_token.srf': {
+          const form = new URLSearchParams(body);
+          expect(form.get('client_id')).toBe(XBOX_APP.appId);
+          if (form.get('grant_type') === 'authorization_code') { expect(form.get('code')).toBe('the-code'); expect(form.get('code_verifier')).toBeTruthy(); return json({ access_token: 'access-1', refresh_token: 'refresh-1' }); }
+          expect(form.get('refresh_token')).toBe('refresh-1');
+          return json({ access_token: 'access-2', refresh_token: 'refresh-2' });
+        }
+        case 'POST https://sisu.xboxlive.com/authorize':
+          expect(JSON.parse(body)).toMatchObject({ AppId: XBOX_APP.appId, DeviceToken: 'device-token', ProofKey: { kty: 'EC', crv: 'P-256', alg: 'ES256' } });
+          return json({ UserToken: { Token: 'user-token', NotAfter: '2099-01-01T00:00:00Z' }, TitleToken: { Token: 'title-token' }, DeviceToken: 'device-token', AuthorizationToken: { DisplayClaims: { xui: [{ gtg: 'Player One' }] } } });
+        case 'POST https://xsts.auth.xboxlive.com/xsts/authorize':
+          expect(JSON.parse(body)).toEqual({ Properties: { SandboxId: 'RETAIL', DeviceToken: 'device-token', TitleToken: 'title-token', UserTokens: ['user-token'] }, RelyingParty: 'http://gssv.xboxlive.com/', TokenType: 'JWT' });
+          return json({ Token: 'xsts-token' });
+        case 'POST https://xhome.gssv-play-prod.xboxlive.com/v2/login/user':
+          expect(JSON.parse(body)).toEqual({ token: 'xsts-token', offeringId: 'xhome' });
+          return json({ gsToken: 'gs-token', durationInSeconds: 14400, offeringSettings: { regions: [{ baseUri: 'https://other.gssv-play-prodxhome.xboxlive.com' }, { baseUri: 'https://uks.core.gssv-play-prodxhome.xboxlive.com/', isDefault: true }] } });
+      }
+      expect(url.startsWith('https://uks.core.gssv-play-prodxhome.xboxlive.com/')).toBe(true);
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer gs-token');
+      const route2 = `${method} ${new URL(url).pathname}`;
+      switch (route2) {
+        case 'GET /v6/servers/home': return json({ results: [{ serverId: 'F4001', deviceName: 'Living Room', consoleType: 'XboxSeriesS', powerState: 'On' }] });
+        case 'POST /v5/sessions/home/play':
+          expect(JSON.parse(body)).toMatchObject({ serverId: 'F4001', settings: { nanoVersion: 'V3;WebrtcTransport.dll', useIceConnection: false } });
+          expect((init.headers as Record<string, string>)['X-MS-Device-Info']).toContain('Microsoft.GamingApp');
+          return json({ sessionPath: 'v5/sessions/home/ABC-123' });
+        case 'GET /v5/sessions/home/ABC-123/state': return json({ state: states.shift() });
+        case 'POST /v5/sessions/home/ABC-123/sdp': expect(JSON.parse(body)).toMatchObject({ messageType: 'offer', sdp: 'v=0 offer' }); return new Response(null, { status: 202 });
+        case 'GET /v5/sessions/home/ABC-123/sdp':
+          if (!sdpReady) { sdpReady = true; return new Response(null, { status: 204 }); }
+          return json({ exchangeResponse: JSON.stringify({ sdp: 'v=0 answer', status: 'success' }) });
+        case 'POST /v5/sessions/home/ABC-123/ice': expect(JSON.parse(body).iceCandidates).toEqual([{ candidate: 'candidate:1 1 udp 1 10.0.0.2 5000 typ host', sdpMid: '0', sdpMLineIndex: 0 }]); return new Response(null, { status: 202 });
+        case 'GET /v5/sessions/home/ABC-123/ice': return json({ exchangeResponse: JSON.stringify([{ candidate: 'a=candidate:1 1 UDP 100 192.168.1.20 9002 typ host ', sdpMid: '0', sdpMLineIndex: '0' }, { candidate: 'a=end-of-candidates', sdpMid: '0', sdpMLineIndex: '0' }]) });
+        case 'DELETE /v5/sessions/home/ABC-123': return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected ${route2}`);
+    });
+    const signIn = vi.fn(async (page: string) => {
+      expect(page).toBe('https://login.live.com/oauth20_authorize.srf?client_id=x');
+      const authenticate = JSON.parse(fetch.mock.calls.find(([url]) => url === 'https://sisu.xboxlive.com/authenticate')![1]!.body as string);
+      return `${XBOX_APP.redirect}?code=the-code&state=${authenticate.Query.state}`;
+    });
+    const service = new RemotePlayService({ file: () => file, signIn, fetch, wait: async () => undefined });
+    expect(await service.account()).toEqual({ signedIn: false });
+    await expect(service.consoles()).rejects.toThrow('Sign in to use Remote Play.');
+    expect(await service.signIn()).toEqual({ signedIn: true, gamertag: 'Player One' });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, refreshToken: 'refresh-1', gamertag: 'Player One' });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+
+    // A fresh launch reads the saved sign-in and refreshes it.
+    const later = new RemotePlayService({ file: () => file, signIn, fetch, wait: async () => undefined });
+    expect(await later.consoles()).toEqual([{ id: 'F4001', name: 'Living Room', kind: 'Xbox Series S', power: 'on' }]);
+    expect(JSON.parse(readFileSync(file, 'utf8')).refreshToken).toBe('refresh-2');
+    await expect(later.start('../etc')).rejects.toThrow('not available');
+    const session = await later.start('F4001');
+    expect(await later.sdp(session, 'v=0 offer')).toBe('v=0 answer');
+    expect(await later.ice(session, [{ candidate: 'candidate:1 1 udp 1 10.0.0.2 5000 typ host', sdpMid: '0', sdpMLineIndex: 0, extra: 'dropped' }]))
+      .toEqual([{ candidate: 'a=candidate:1 1 UDP 100 192.168.1.20 9002 typ host ', sdpMid: '0', sdpMLineIndex: 0 }, { candidate: 'a=end-of-candidates', sdpMid: '0', sdpMLineIndex: 0 }]);
+    await later.stop(session);
+    expect(calls.at(-1)).toBe('DELETE https://uks.core.gssv-play-prodxhome.xboxlive.com/v5/sessions/home/ABC-123');
+    await expect(later.sdp(session, 'v=0 offer')).rejects.toThrow('has ended');
+    expect(calls.filter(call => call.endsWith('/v2/login/user'))).toHaveLength(1);
+  });
+
+  it('signs out when Microsoft no longer accepts the saved sign-in', async () => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'remote-play-'));
+    const file = path.join(folder, 'remote-play.json');
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(file, JSON.stringify({ version: 1, refreshToken: 'old', gamertag: 'Player One' }));
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }));
+    const service = new RemotePlayService({ file: () => file, signIn: async () => '', fetch });
+    expect(await service.account()).toEqual({ signedIn: true, gamertag: 'Player One' });
+    await expect(service.consoles()).rejects.toThrow('expired');
+    expect(await service.account()).toEqual({ signedIn: false });
+    expect(() => statSync(file)).toThrow();
   });
 });

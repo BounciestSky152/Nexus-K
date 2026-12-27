@@ -27,7 +27,7 @@ import { HomeGamePassShelf } from './home-gamepass.js';
 import { newInstallationTime } from './install-time.js';
 import { cloudSaveRuntime, selectedWinePath, startXodusService, storeContentRuntime, unbridgedCloudSaveRuntime, type XodusServiceSession } from './xodus-service.js';
 import { GameLogReducer, gameLoggingEnvironment, gameWindowEnvironment } from './game-log.js';
-import { RemotePlay } from './remote-play.js';
+import { RemotePlayService, remotePlaySignInWindow } from './remote-play.js';
 import { downloadVerifiedVcRedist, installedVcRuntimeVersion, VC_REDIST_VERSION, VC_RUNTIME_MINIMUM, versionAtLeast } from './vc-runtime.js';
 import { assertGameRemovalAvailable, validateGameDeleteTarget } from './game-removal.js';
 import { deleteGameDirectory } from './game-delete.js';
@@ -94,12 +94,11 @@ const downloadNotifications = new DownloadCompletionNotifications({
   },
 });
 let mainWindow: BrowserWindow | null = null;
-/** Xbox Remote Play, Microsoft's player in its own window; full screen when the launcher is. */
-const remotePlay = new RemotePlay({
-  window: () => mainWindow,
-  icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)),
-  preload: path.join(__dirname, '..', 'preload', 'remote-play.cjs'),
-  ended: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('remote-play-ended'); },
+/** Xbox Remote Play: its own Microsoft sign-in and Xbox's streaming service. The launcher page plays the stream. */
+const remotePlay = new RemotePlayService({
+  file: () => path.join(app.getPath('userData'), 'remote-play.json'),
+  signIn: remotePlaySignInWindow(() => mainWindow, fileURLToPath(new URL('../../assets/icon.png', import.meta.url))),
+  locale: () => app.getLocale(),
 });
 let overlay: NexusOverlay | undefined;
 let toasts: NexusToasts<BrowserWindow> | undefined;
@@ -2193,14 +2192,29 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
-  ipcMain.handle('remote-play-show', (_event, bounds: unknown, visible: unknown) => remotePlay.show(bounds, visible !== false));
-  ipcMain.handle('remote-play-hide', () => remotePlay.hide());
-  ipcMain.handle('remote-play-stop', () => remotePlay.stop());
-  ipcMain.handle('remote-play-focus', () => remotePlay.focus());
-  ipcMain.handle('remote-play-release', () => remotePlay.release());
-  ipcMain.handle('remote-play-fullscreen', () => remotePlay.toggleFullscreen());
-  ipcMain.handle('remote-play-touch', (_event, on: unknown) => remotePlay.setTouch(on === true));
-  ipcMain.handle('remote-play-sign-out', () => remotePlay.signOut());
+  if (demoMode) {
+    // Sample consoles; demo mode never signs in to Microsoft or streams.
+    ipcMain.handle('remote-play-account', () => ({ signedIn: true, gamertag: 'NexusPlayer' }));
+    ipcMain.handle('remote-play-sign-in', () => ({ signedIn: true, gamertag: 'NexusPlayer' }));
+    ipcMain.handle('remote-play-sign-out', () => undefined);
+    ipcMain.handle('remote-play-consoles', () => [
+      { id: 'F4001A2B3C4D5E6F', name: 'Living Room', kind: 'Xbox Series X', power: 'sleeping' },
+      { id: 'F4009C8D7E6F5A4B', name: 'Bedroom', kind: 'Xbox One X', power: 'off' },
+    ]);
+    ipcMain.handle('remote-play-start', () => { throw new Error('Demo mode does not stream. Sign in with a real account to play.'); });
+    ipcMain.handle('remote-play-offer', () => '');
+    ipcMain.handle('remote-play-candidates', () => []);
+    ipcMain.handle('remote-play-stop', () => undefined);
+  } else {
+    ipcMain.handle('remote-play-account', () => remotePlay.account());
+    ipcMain.handle('remote-play-sign-in', () => remotePlay.signIn());
+    ipcMain.handle('remote-play-sign-out', () => remotePlay.signOut());
+    ipcMain.handle('remote-play-consoles', () => remotePlay.consoles());
+    ipcMain.handle('remote-play-start', (_event, consoleId: unknown) => remotePlay.start(consoleId));
+    ipcMain.handle('remote-play-offer', (_event, session: unknown, sdp: unknown) => remotePlay.sdp(session, sdp));
+    ipcMain.handle('remote-play-candidates', (_event, session: unknown, candidates: unknown) => remotePlay.ice(session, candidates));
+    ipcMain.handle('remote-play-stop', (_event, session: unknown) => remotePlay.stop(session));
+  }
   social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
     dismissedInvites: path.join(app.getPath('temp'), `xodus-nexus-k-${process.getuid?.() ?? 'user'}`, 'dismissed-invites.json'), pickFile,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
@@ -2321,6 +2335,7 @@ app.on('before-quit', (event) => {
   // A Steam handoff process only waits for its game; it has nothing of the launcher's to shut down.
   if (!primaryInstance) return;
   void social?.shutdown();
+  void remotePlay.stopAll();
   installQueue.stop();
   installQueue.stop();
   accountLibrary.reset();

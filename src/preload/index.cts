@@ -80,19 +80,14 @@ const api: LauncherApi = {
   },
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
   overlayShow: () => ipcRenderer.invoke('overlay-show'),
-  showRemotePlay: (bounds, visible) => ipcRenderer.invoke('remote-play-show', bounds, visible),
-  hideRemotePlay: () => ipcRenderer.invoke('remote-play-hide'),
-  stopRemotePlay: () => ipcRenderer.invoke('remote-play-stop'),
-  focusRemotePlay: () => ipcRenderer.invoke('remote-play-focus'),
-  releaseRemotePlay: () => ipcRenderer.invoke('remote-play-release'),
-  fullscreenRemotePlay: () => ipcRenderer.invoke('remote-play-fullscreen'),
-  setRemotePlayTouch: (on) => ipcRenderer.invoke('remote-play-touch', on),
+  remotePlayAccount: () => ipcRenderer.invoke('remote-play-account'),
+  signInRemotePlay: () => ipcRenderer.invoke('remote-play-sign-in'),
   signOutRemotePlay: () => ipcRenderer.invoke('remote-play-sign-out'),
-  onRemotePlayEnded: (callback) => {
-    const listener = () => callback();
-    ipcRenderer.on('remote-play-ended', listener);
-    return () => ipcRenderer.removeListener('remote-play-ended', listener);
-  },
+  remotePlayConsoles: () => ipcRenderer.invoke('remote-play-consoles'),
+  startRemotePlay: (consoleId) => ipcRenderer.invoke('remote-play-start', consoleId),
+  remotePlayOffer: (session, sdp) => ipcRenderer.invoke('remote-play-offer', session, sdp),
+  remotePlayCandidates: (session, candidates) => ipcRenderer.invoke('remote-play-candidates', session, candidates),
+  stopRemotePlay: (session) => ipcRenderer.invoke('remote-play-stop', session),
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
   setRuntimeChannel: (channel) => ipcRenderer.invoke('runtime-channel', channel),
   experimentalUwpStatus: () => ipcRenderer.invoke('experimental-uwp-status'),

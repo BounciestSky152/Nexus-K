@@ -401,12 +401,12 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
     if (stopped) return;
     const elapsed = Math.min(40, Math.max(0, now - previousTime)); previousTime = now;
     try {
-      if (doc.hidden || !doc.hasFocus()) {
+      const streaming = doc.documentElement.dataset.remotePlay === 'captured';
+      if (doc.hidden || !doc.hasFocus() || streaming) {
         if (active) blur();
         inputs.forEach(input => input.reset());
-        // Remote Play's stream has the controller: View + Menu together asks for it back. The main process
-        // acts only if the stream really has focus, never for a game's window.
-        const chord = !doc.hidden && [...(win.navigator.getGamepads?.() ?? [])].some(pad => Boolean(pad?.connected && pad.mapping === 'standard' && pressed(pad, 8) && pressed(pad, 9)));
+        // Remote Play's stream has the controller: View + Menu together gives it back to Nexus K.
+        const chord = streaming && !doc.hidden && [...(win.navigator.getGamepads?.() ?? [])].some(pad => Boolean(pad?.connected && pad.mapping === 'standard' && pressed(pad, 8) && pressed(pad, 9)));
         if (chord && !releaseHeld) options.release?.();
         releaseHeld = chord;
       } else {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PartyStatus, socialReadiness } from './PartyStatus';
 import { storePageState, storeRequested } from './store-pagination';
 import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
@@ -9,7 +9,7 @@ import { TouchKeyboard } from './TouchKeyboard';
 import { layouts, padCommand, saveLayout, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
-import { ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, LogOut, Power, Battery, BatteryCharging, BatteryLow, Maximize, Hand, Square } from 'lucide-react';
+import { ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
@@ -23,6 +23,7 @@ import { ReactiveBackground } from './ReactiveBackground';
 import { liveBackgrounds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
 import { InstallQueueShortcut, previewTasks } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
+import { onRemotePlayEnded, releaseRemotePlay, RemotePlayPage, useRemotePlayStreaming } from './RemotePlay';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
 import { GameRemovalContents } from './GameRemovalContents';
 import { GameDetails } from './GameDetails';
@@ -1449,71 +1450,6 @@ export function DownloadsPage({ data, toast }: { data: AppSnapshot; toast: (valu
 }
 
 /** Xbox Remote Play: Microsoft's player streams your console in its own window, signed in apart from Nexus K. */
-// The stream keeps running while other pages are open, and the page shows it again on return.
-const remotePlayState = { streaming: false, listeners: new Set<() => void>() };
-export function setRemotePlayStreaming(streaming: boolean) { remotePlayState.streaming = streaming; remotePlayState.listeners.forEach(listener => listener()); }
-export function useRemotePlayStreaming(): boolean {
-  return useSyncExternalStore(listener => { remotePlayState.listeners.add(listener); return () => { remotePlayState.listeners.delete(listener); }; }, () => remotePlayState.streaming, () => false);
-}
-const remotePlayTouchKey = 'xodus-nexus.remote-play-touch';
-// Nexus K's menus and dialogs cannot draw over the stream, so it steps aside while one is open.
-const remotePlayCovers = '.notification-panel, .party-popover, .queue-preview, .game-context-menu, .game-dialog, [role="dialog"][aria-modal="true"], .gamepad-select-backdrop';
-
-export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
-  const streaming = useRemotePlayStreaming();
-  const [busy, setBusy] = useState(false);
-  const [touch, setTouch] = useState(() => { try { return localStorage.getItem(remotePlayTouchKey) === 'on'; } catch { return false; } });
-  const stage = useRef<HTMLDivElement>(null);
-  async function run(action: () => Promise<void>, done?: string) {
-    setBusy(true);
-    try { await action(); if (done) toast({ kind: 'success', message: done }); } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); } finally { setBusy(false); }
-  }
-  useEffect(() => {
-    const element = stage.current;
-    if (!streaming || !element) return;
-    let last = '';
-    const place = () => {
-      const rect = element.getBoundingClientRect(), visible = !document.querySelector(remotePlayCovers);
-      const bounds = { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
-      const key = `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height} ${visible}`;
-      if (key === last) return;
-      last = key;
-      void window.launcher.showRemotePlay(bounds, visible).catch(error => toast({ kind: 'error', message: errorMessage(error) }));
-    };
-    place();
-    const resize = new ResizeObserver(place), changes = new MutationObserver(place);
-    resize.observe(element); changes.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', place);
-    const timer = window.setInterval(place, 400);
-    return () => { resize.disconnect(); changes.disconnect(); window.removeEventListener('resize', place); window.clearInterval(timer); void window.launcher.hideRemotePlay().catch(() => {}); };
-  }, [streaming]);
-  useEffect(() => {
-    try { localStorage.setItem(remotePlayTouchKey, touch ? 'on' : 'off'); } catch { /* This session only. */ }
-    void window.launcher.setRemotePlayTouch(touch).catch(() => {});
-  }, [touch]);
-  const signOut = <button className="secondary" disabled={busy} onClick={() => void run(async () => { await window.launcher.signOutRemotePlay(); setRemotePlayStreaming(false); }, 'Signed out of Remote Play.')}><LogOut />{streaming ? 'Sign out' : 'Sign out of Remote Play'}</button>;
-  if (streaming) return <main className="page remote-play-page streaming">
-    <div className="remote-play-toolbar">
-      <h1><MonitorPlay />Remote Play</h1>
-      <button className="secondary" title="Give the controller and keyboard to the stream" onClick={() => void window.launcher.focusRemotePlay()}><Gamepad2 />Play</button>
-      <button className="secondary" title="Full screen (F11)" onClick={() => void window.launcher.fullscreenRemotePlay()}><Maximize />Full screen</button>
-      <button className="secondary" aria-pressed={touch} title="On-screen touch controller" onClick={() => setTouch(value => !value)}><Hand />Touch</button>
-      <button className="secondary" disabled={busy} onClick={() => void run(async () => { await window.launcher.stopRemotePlay(); setRemotePlayStreaming(false); })}><Square />Stop</button>
-      {signOut}
-    </div>
-    <div className="remote-play-stage" ref={stage}><LoaderCircle className="spin" /><span>Connecting to Xbox Remote Play…</span></div>
-  </main>;
-  return <main className="page remote-play-page">
-    <header className="page-header"><div><h1>Remote Play</h1><p>Stream games from your Xbox console to Nexus K.</p></div>{signOut}</header>
-    <div className="empty-state"><div><MonitorPlay /></div><h2>Play your Xbox here</h2><p>Remote Play streams your console right here in Nexus K. The first time, sign in with the Microsoft account your console uses, then pick your console.</p>
-      <button className="primary" disabled={busy} onClick={() => setRemotePlayStreaming(true)}><MonitorPlay />Start Remote Play</button></div>
-    <div className="remote-play-tips">
-      <article><Settings2 /><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
-      <article><Power /><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
-      <article><Gamepad2 /><div><h3>Controller or touch</h3><p>Use a controller, or turn on Touch for on-screen controls. Press View and Menu together to get back to Nexus K, and F11 for full screen.</p></div></article>
-    </div>
-  </main>;
-}
 
 function ToggleStatus({ ok, label }: { ok: boolean; label: string }) {
   return <span className={`dependency ${ok ? 'ok' : ''}`}>{ok ? <Check /> : <X />}{label}</span>;
@@ -1771,7 +1707,7 @@ export default function App() {
     return window.launcher.onSnapshot(setData);
   }, []);
   useEffect(() => { if (!toast) return; const timeout = window.setTimeout(() => setToast(undefined), 5000); return () => window.clearTimeout(timeout); }, [toast]);
-  useEffect(() => window.launcher.onRemotePlayEnded(() => { setRemotePlayStreaming(false); setToast({ kind: 'error', message: 'Remote Play stopped unexpectedly. Start it again to reconnect.' }); }), []);
+  useEffect(() => onRemotePlayEnded(message => setToast({ kind: 'error', message })), []);
   useEffect(() => {
     // XODUS_DEMO_TOUR=1 cycles through the pages for screenshot capture.
     if (!window.launcher.isDemoTour()) return;
@@ -1807,7 +1743,7 @@ export default function App() {
       {handheld ? <HandheldGuide page={page} /> : null}
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
-  </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} release={() => void window.launcher.releaseRemotePlay().catch(() => {})} page={delta => setPage(current => {
+  </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} release={releaseRemotePlay} page={delta => setPage(current => {
     const pages: Page[] = ['home', 'library', 'store', 'remote-play'];
     const index = pages.indexOf(current);
     return index === -1 ? pages[delta > 0 ? 0 : pages.length - 1] : pages[(index + delta + pages.length) % pages.length];

@@ -409,6 +409,13 @@ export interface AccountLibraryPage {
   skippedEntitlements?: number;
 }
 
+/** Remote Play's Microsoft sign-in. */
+export interface RemotePlayAccount { signedIn: boolean; gamertag?: string }
+/** An Xbox console that Remote Play can stream. */
+export interface RemotePlayConsole { id: string; name: string; kind: string; power: 'on' | 'sleeping' | 'off' | 'unknown' }
+/** A WebRTC network candidate swapped with the console. */
+export interface RemotePlayCandidate { candidate: string; sdpMid: string | null; sdpMLineIndex: number | null }
+
 export interface LauncherApi {
   getSnapshot(): Promise<AppSnapshot>;
   refreshBackend(): Promise<BackendStatus>;
@@ -480,23 +487,22 @@ export interface LauncherApi {
   overlayHide(): Promise<void>;
   /** Opens the overlay now, even without a running game. */
   overlayShow(): Promise<void>;
-  /** Starts Xbox Remote Play, or shows the running stream, over the Remote Play page's stage (window pixels). `visible` is false while a Nexus K menu needs that space. */
-  showRemotePlay(bounds: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void>;
-  /** Another page is open; the stream keeps running out of sight. */
-  hideRemotePlay(): Promise<void>;
-  stopRemotePlay(): Promise<void>;
-  /** The controller and keyboard go to the stream. */
-  focusRemotePlay(): Promise<void>;
-  /** The controller and keyboard come back to Nexus K, when the stream has them. */
-  releaseRemotePlay(): Promise<void>;
-  /** The stream covers the whole window, full screen, or goes back to the page. */
-  fullscreenRemotePlay(): Promise<void>;
-  /** Shows Nexus K's on-screen touch controller over the stream. */
-  setRemotePlayTouch(on: boolean): Promise<void>;
-  /** Forgets Remote Play's own saved Microsoft sign-in and ends the stream. */
+  /** Remote Play's own Microsoft sign-in (apart from Nexus K's Xbox account). */
+  remotePlayAccount(): Promise<RemotePlayAccount>;
+  /** Opens Microsoft's sign-in for Remote Play. */
+  signInRemotePlay(): Promise<RemotePlayAccount>;
+  /** Forgets Remote Play's sign-in and ends any stream. */
   signOutRemotePlay(): Promise<void>;
-  /** The stream ended on its own, such as when its page crashed. */
-  onRemotePlayEnded(callback: () => void): () => void;
+  /** The account's Xbox consoles. */
+  remotePlayConsoles(): Promise<RemotePlayConsole[]>;
+  /** Wakes a console if needed and starts a streaming session; returns the session's handle. */
+  startRemotePlay(consoleId: string): Promise<string>;
+  /** Sends the stream's WebRTC offer to the console and returns its answer. */
+  remotePlayOffer(session: string, sdp: string): Promise<string>;
+  /** Swaps network candidates with the console. */
+  remotePlayCandidates(session: string, candidates: RemotePlayCandidate[]): Promise<RemotePlayCandidate[]>;
+  /** Ends a streaming session. */
+  stopRemotePlay(session: string): Promise<void>;
   /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
   overlayRebind(): Promise<string>;
   setRuntimeChannel(channel: RuntimeChannel): Promise<RuntimeStatus>;

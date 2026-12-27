@@ -418,14 +418,53 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .remote-play-tips svg { width: 20px; color: var(--muted); }
 .remote-play-tips h3 { margin: 0 0 4px; font-size: 12px; }
 .remote-play-tips p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
-/* While streaming, the page is a toolbar and a stage that the stream's view covers. No entry animation, so the view lines up at once. */
+.remote-play-actions { display: flex; gap: 8px; }
+.remote-play-loading { min-height: 260px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.remote-play-loading svg { width: 20px; }
+.remote-consoles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 9px; }
+.remote-console { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 15px; padding: 16px 17px; background: var(--surface); border: 1px solid var(--line); }
+.remote-console-art { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: #25282c; color: #90959b; }
+.remote-console-art svg { width: 26px; }
+.remote-console-copy { min-width: 0; }
+.remote-console h3 { margin: 0 0 3px; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-console p { margin: 0 0 6px; color: var(--muted); font-size: 11px; }
+.remote-console-power { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+.remote-console-power::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #6b7077; }
+.remote-console-power.on::before { background: var(--green); }
+.remote-console-power.sleeping::before { background: #e5b84e; }
+:root[data-theme="light"] .remote-console-art { background: #eceeef; color: #5a5f64; }
+/* While streaming, the page is a slim toolbar over the stream. No entry animation. */
 .remote-play-page.streaming { height: 100%; max-width: none; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 14px 20px 18px; animation: none; }
 .remote-play-toolbar { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.remote-play-toolbar h1 { margin: 0 auto 0 0; display: flex; align-items: center; gap: 10px; font-size: 20px; white-space: nowrap; }
-.remote-play-toolbar h1 svg { width: 22px; color: var(--muted); }
+.remote-play-toolbar h1 { min-width: 0; margin: 0 auto 0 0; display: flex; align-items: center; gap: 10px; overflow: hidden; font-size: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-play-toolbar h1 svg { width: 22px; flex: none; color: var(--muted); }
 .remote-play-toolbar .secondary[aria-pressed="true"] { background: rgba(var(--accent-rgb, 101, 169, 69), .22); border-color: rgba(var(--accent-rgb, 101, 169, 69), .6); }
-.remote-play-stage { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 6px; background: #080a0c; color: #b4b8bf; font-size: 13px; }
-.remote-play-stage svg { width: 26px; height: 26px; }
+.remote-play-stage { position: relative; min-height: 0; overflow: hidden; container-type: size; border-radius: 6px; background: #000; }
+.remote-play-stage.full { border-radius: 0; }
+.remote-play-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.remote-play-cover { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; background: rgba(8, 10, 12, .84); color: #d8dbdf; font-size: 13px; text-align: center; }
+.remote-play-cover > svg { width: 30px; height: 30px; color: #b4b8bf; }
+.remote-play-cover h2 { margin: 4px 0 0; color: #f2f3f4; font-size: 18px; }
+.remote-play-cover p { margin: 0 0 8px; color: #b4b8bf; font-size: 12px; }
+.remote-play-cover-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* The on-screen controller, sized to the stream (cqmin is 1% of the stream's shorter side). */
+.remote-touch { position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none; }
+.remote-touch .touch-control, .remote-touch .touch-stick { all: unset; position: absolute; box-sizing: border-box; display: grid; place-items: center; width: 10cqmin; height: 10cqmin; border: .35cqmin solid rgba(255, 255, 255, .4); border-radius: 50%; background: rgba(255, 255, 255, .13); color: rgba(255, 255, 255, .9); font: 700 3.2cqmin/1 system-ui, sans-serif; pointer-events: auto; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.remote-touch .touch-control.held { background: rgba(255, 255, 255, .42); }
+.remote-touch .shoulder { width: 15cqmin; height: 8cqmin; border-radius: 3cqmin; }
+.remote-touch .lt { left: 4cqmin; top: 5cqmin; } .remote-touch .lb { left: 4cqmin; top: 15cqmin; }
+.remote-touch .rt { right: 4cqmin; top: 5cqmin; } .remote-touch .rb { right: 4cqmin; top: 15cqmin; }
+.remote-touch .small { width: 9cqmin; height: 9cqmin; }
+.remote-touch .view { left: calc(50% - 17cqmin); top: 5cqmin; } .remote-touch .menu { left: calc(50% + 8cqmin); top: 5cqmin; }
+.remote-touch .guide { left: calc(50% - 5cqmin); top: 4cqmin; font-size: 2.6cqmin; }
+.remote-touch .pad { width: 9cqmin; height: 9cqmin; border-radius: 3cqmin; }
+.remote-touch .up { left: 40cqmin; bottom: 22cqmin; } .remote-touch .down { left: 40cqmin; bottom: 4cqmin; }
+.remote-touch .left { left: 31cqmin; bottom: 13cqmin; } .remote-touch .right { left: 49cqmin; bottom: 13cqmin; }
+.remote-touch .y { right: 15cqmin; bottom: 33cqmin; color: #f3c74a; } .remote-touch .x { right: 26cqmin; bottom: 22cqmin; color: #6f9ff0; }
+.remote-touch .b { right: 4cqmin; bottom: 22cqmin; color: #ef7a77; } .remote-touch .a { right: 15cqmin; bottom: 11cqmin; color: #7fd47f; }
+.remote-touch .touch-stick { width: 24cqmin; height: 24cqmin; }
+.remote-touch .touch-stick.left { left: 5cqmin; bottom: 8cqmin; } .remote-touch .touch-stick.right { left: auto; right: 41cqmin; bottom: 3cqmin; }
+.remote-touch .touch-stick span { position: absolute; left: 50%; top: 50%; width: 42%; height: 42%; border-radius: 50%; background: rgba(255, 255, 255, .3); transform: translate(-50%, -50%); pointer-events: none; }
 
 .download-list { display: grid; gap: 9px; }
 .download-item { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 13px; padding: 17px; background: var(--surface); border: 1px solid var(--line); }

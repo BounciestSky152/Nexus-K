@@ -46,7 +46,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .gamepad-select-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: #000a; padding: 24px; }
 .gamepad-select-dialog { width: min(460px, 90vw); max-height: 75vh; overflow: auto; padding: 18px; border: 1px solid #636971; border-radius: 6px; background: #292d33; }
 .gamepad-select-dialog h2 { margin: 0 0 12px; font-size: 18px; }
-.gamepad-select-dialog button { display: block; width: 100%; min-height: 42px; margin: 3px 0; padding: 8px 12px; border: 1px solid #59616a; border-radius: 3px; background: #32373e; text-align: left; cursor: pointer; }
+.gamepad-select-dialog button { display: block; width: 100%; min-height: 42px; margin: 3px 0; padding: 8px 12px; border: 1px solid #59616a; border-radius: 999px; background: #32373e; text-align: left; cursor: pointer; }
 .gamepad-select-dialog button:hover { background: #424a53; }
 .gamepad-select-dialog button[aria-pressed="true"] { background: #344b2c; }
 .gamepad-select-dialog button:disabled { opacity: .45; cursor: default; }
@@ -132,7 +132,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .search-results strong { font-size: 12px; }
 .search-results small { color: var(--muted); font-size: 9px; }
 .top-status { position: absolute; right: 22px; display: flex; align-items: center; gap: 8px; color: #c0c3c7; font-size: 10px; }
-.top-status button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 4px; cursor: pointer; }
+.top-status button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 999px; cursor: pointer; }
 .top-status button:hover { background: #30343a; }
 .top-status svg { width: 18px; }
 .party-status { position: relative; }
@@ -184,7 +184,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .spotlight p { max-width: 620px; margin: 0 0 23px; color: #d0d2d5; font-size: 13px; line-height: 1.55; }
 .spotlight-meta { position: absolute; right: 21px; bottom: 18px; display: flex; align-items: center; gap: 10px; color: #d2d4d7; font-size: 9px; }
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-button.primary, button.secondary { min-height: 39px; border-radius: 3px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; font-size: 12px; font-weight: 650; cursor: pointer; }
+button.primary, button.secondary { min-height: 39px; border-radius: 999px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; font-size: 12px; font-weight: 650; cursor: pointer; }
 button.primary { background: var(--accent-strong); color: var(--on-accent); }
 button.primary:hover:not(:disabled) { background: var(--green-hover); }
 button.secondary { background: #32363b; color: #f7f7f8; border-color: rgba(255,255,255,.13); }
@@ -194,7 +194,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .wide { width: 100%; }
 .section-title { margin: 28px 0 13px; display: flex; align-items: center; justify-content: space-between; }
 .section-title h2 { margin: 0; font-size: 21px; font-weight: 620; }
-.section-title button { border: 0; background: transparent; color: #c3c6ca; display: flex; align-items: center; gap: 3px; cursor: pointer; font-size: 11px; }
+.section-title button { border-radius: 999px; border: 0; background: transparent; color: #c3c6ca; display: flex; align-items: center; gap: 3px; cursor: pointer; font-size: 11px; }
 .section-title button:hover { color: #fff; }
 .section-title svg { width: 15px; }
 
@@ -313,8 +313,8 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .install-form input, .form-grid input { width: 100%; height: 40px; border: 1px solid #4b5056; border-radius: 2px; background: #17191c; padding: 0 11px; outline: 0; font-size: 11px; }
 .install-form input:focus, .form-grid input:focus { border-color: #eee; }
 .input-action { display: grid; grid-template-columns: minmax(0,1fr) 42px; }
-.input-action input { border-radius: 2px 0 0 2px; }
-.input-action button { border: 1px solid #4b5056; border-left: 0; border-radius: 0 2px 2px 0; background: #30343a; display: grid; place-items: center; cursor: pointer; }
+.input-action input { border-radius: 2px; }
+.input-action button { justify-self: end; align-self: center; width: 38px; height: 38px; border: 1px solid #4b5056; border-radius: 999px; background: #30343a; display: grid; place-items: center; cursor: pointer; }
 .input-action button:hover { background: #3b4045; }
 .input-action svg { width: 17px; }
 .inline-warning { display: flex; gap: 7px; align-items: center; color: #e1b75e; font-size: 9px; }
@@ -334,7 +334,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .library-card-wrap { position: relative; min-width: 0; }
 .library-card { min-width: 0; padding: 0 0 10px; border: 1px solid transparent; background: transparent; border-radius: 4px; text-align: left; cursor: pointer; overflow: hidden; }
 .library-card-wrap > .library-card { width: 100%; }
-.library-card-menu-button { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 4px; background: rgba(23,25,28,.85); cursor: pointer; }
+.library-card-menu-button { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; background: rgba(23,25,28,.85); cursor: pointer; }
 .library-card-menu-button:hover { background: #464b52; }
 .library-card-menu-button svg { width: 17px; }
 .game-context-menu { position: fixed; z-index: 30; width: 215px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 5px; background: #30343a; border: 1px solid #575d65; border-radius: 5px; box-shadow: 0 15px 40px rgba(0,0,0,.5); }
@@ -385,7 +385,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .state-pill svg { width: 11px; height: 11px; }
 .state-pill.offline, .state-pill.incomplete { color: #e1b653; background: rgba(225,182,83,.12); }
 .state-pill.imported { color: #aab0b6; background: rgba(170,176,182,.1); }
-.icon-button { width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid var(--line); background: #32363b; cursor: pointer; }
+.icon-button { border-radius: 999px; width: 39px; height: 39px; display: grid; place-items: center; border: 1px solid var(--line); background: #32363b; cursor: pointer; }
 .icon-button:hover { background: #3c4147; }
 .icon-button svg { width: 18px; }
 .secondary.danger { color: #ff9a9a; }
@@ -516,7 +516,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .diagnostic-path { overflow-wrap: anywhere; color: var(--muted); font-size: 10px; }
 .launcher-card { display: flex; align-items: center; justify-content: space-between; gap: 15px; flex-wrap: wrap; }
 .launcher-card .settings-heading { margin: 0; }
-.button-row a.primary { display: inline-flex; align-items: center; gap: 8px; padding: 0 17px; min-height: 39px; border-radius: 3px; background: var(--accent-strong); color: var(--on-accent); border: 1px solid transparent; font-size: 12px; font-weight: 650; text-decoration: none; }
+.button-row a.primary { display: inline-flex; align-items: center; gap: 8px; padding: 0 17px; min-height: 39px; border-radius: 999px; background: var(--accent-strong); color: var(--on-accent); border: 1px solid transparent; font-size: 12px; font-weight: 650; text-decoration: none; }
 .button-row a.primary:hover { background: var(--green-hover); }
 .button-row a.primary svg { width: 17px; height: 17px; }
 
@@ -620,12 +620,12 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .spotlight-copy { padding: 34px 38px; }
 .spotlight h1 { font-size: clamp(34px, 4.4vw, 58px); letter-spacing: -.035em; }
 .spotlight p { font-size: 14px; }
-button.primary, button.secondary { border-radius: 5px; min-height: 40px; font-size: 12px; }
+button.primary, button.secondary { border-radius: 999px; min-height: 40px; font-size: 12px; }
 .catalog-card { border-radius: 7px; background: #282b31; border-color: rgba(255,255,255,.06); }
 .catalog-card-main > img, .catalog-cover-placeholder { aspect-ratio: 1/1; }
 .catalog-card-main strong { font-size: 13px; }
 .catalog-card-main small, .catalog-card-main div > span { font-size: 10px; }
-.catalog-card-install { border-radius: 5px; font-size: 11px; }
+.catalog-card-install { border-radius: 999px; font-size: 11px; }
 .account-games-results .catalog-card { display: flex; flex-direction: column; }
 .account-games-results .catalog-card-main { flex: 1; display: block; cursor: default; }
 .account-games-results .library-card { padding: 0; border: 0; background: transparent; border-radius: 0; cursor: pointer; }

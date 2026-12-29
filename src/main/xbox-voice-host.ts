@@ -26,7 +26,7 @@ export function voiceCommand(value:unknown):XboxVoiceCommand{
   throw Error('Invalid Xbox voice command.');
 }
 
-function voiceState(value:unknown):XboxVoiceState{
+export function voiceState(value:unknown):XboxVoiceState{
   if(!object(value)||Object.keys(value).some(key=>!['connected','muted','audioBlocked','mutedMembers','error','levels','bands'].includes(key))
     ||typeof value.connected!=='boolean'||typeof value.muted!=='boolean'||typeof value.audioBlocked!=='boolean'
     ||!Array.isArray(value.mutedMembers)||value.mutedMembers.length>128||!value.mutedMembers.every(xuid)

@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {CircleAlert,Gamepad2,LoaderCircle,RefreshCw} from 'lucide-react';
 import type {CatalogProduct,RecentGamePassShelf} from '../shared/types';
 
@@ -45,6 +45,15 @@ export function HomeGamePassSection({shelf,loading,error,retry,open}:RecentGameP
   open:(product:CatalogProduct)=>void;
 }) {
   const products=shelf?.products??[];
+  // Exactly one full row: as many posters as fit the width (150px or more each), stretched edge to edge.
+  const row=useRef<HTMLDivElement>(null);
+  const [fit,setFit]=useState(6);
+  useLayoutEffect(()=>{
+    const element=row.current;if(!element||typeof ResizeObserver==='undefined')return;
+    const measure=()=>{const width=element.clientWidth,gap=parseFloat(getComputedStyle(element).columnGap)||15;if(width>0)setFit(Math.max(1,Math.floor((width+gap)/(150+gap))));};
+    measure();const observer=new ResizeObserver(measure);observer.observe(element);return ()=>observer.disconnect();
+  },[products.length>0]);
+  const columns=Math.max(1,Math.min(products.length,fit));
   return <section className="home-gamepass" aria-labelledby="home-gamepass-title" aria-busy={loading||undefined}>
     <div className="section-title">
       <h2 id="home-gamepass-title">{'Recently added in Game Pass'}</h2>
@@ -52,8 +61,8 @@ export function HomeGamePassSection({shelf,loading,error,retry,open}:RecentGameP
     </div>
     {products.length>0
       ? <>
-          <div className="poster-row">
-            {products.map(product=><button className="poster-card home-gamepass-card" key={product.productId} data-gamepad-key={`home-gamepass:${product.productId}`}
+          <div className="poster-row home-gamepass-row" ref={row} style={{gridTemplateColumns:`repeat(${columns}, minmax(0, 1fr))`}}>
+            {products.slice(0,columns).map(product=><button className="poster-card home-gamepass-card" key={product.productId} data-gamepad-key={`home-gamepass:${product.productId}`}
               onClick={()=>open(product)}>
               {product.posterUrl
                 ?<img className="game-cover cover-store" src={product.posterUrl} alt={`${product.title} artwork`}/>

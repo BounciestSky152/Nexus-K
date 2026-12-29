@@ -3,12 +3,21 @@ import type {XboxVoiceApi,XboxVoiceCommand,XboxVoiceHostApi,XboxVoiceState} from
 import {XboxVoice,type VoiceState} from './xbox-voice';
 import {BUILTIN_SOUNDS,renderSound,type BuiltinSound} from './soundboard-sounds';
 
+/** What the audio host tells the launcher and the overlay. The levels and bands drive the
+ *  radial visualizer around each talking member's picture, yours included ("self"). */
+export function hostVoiceState(state:VoiceState,muted:Iterable<string>):XboxVoiceState{
+  const error=state.error?.replace(/[\x00-\x1f\x7f]/g,' ').slice(0,1024);
+  return {connected:state.connected,muted:state.muted,audioBlocked:state.audioBlocked,mutedMembers:[...muted],...(error?{error}:{}),
+    ...(state.connected&&state.levels&&Object.keys(state.levels).length?{levels:{...state.levels}}:{}),
+    ...(state.connected&&state.bands&&Object.keys(state.bands).length?{bands:{...state.bands}}:{})};
+}
+
 /** Media lives here once per Nexus process, independently of any guide's lifetime. */
 export function XboxVoiceHost({api}:{api:XboxVoiceApi&XboxVoiceHostApi}){
   useEffect(()=>{
     let alive=true,received=false;
     let state:VoiceState={connected:false,muted:true,audioBlocked:false},selfXuid:string|undefined;const muted=new Set<string>(),members=new Set<string>();
-    const publish=()=>{if(alive){const error=state.error?.replace(/[\x00-\x1f\x7f]/g,' ').slice(0,1024);const value:XboxVoiceState={connected:state.connected,muted:state.muted,audioBlocked:state.audioBlocked,mutedMembers:[...muted],...(error?{error}:{})};void api.publishXboxVoiceHostState(value).catch(()=>{});}};
+    const publish=()=>{if(alive)void api.publishXboxVoiceHostState(hostVoiceState(state,muted)).catch(()=>{});};
     const voice=new XboxVoice(api,value=>{state=value;if(!value.connected)muted.clear();publish();});
     const sync=(party:Awaited<ReturnType<XboxVoiceApi['getXboxParty']>>)=>{
       if(!alive)return;

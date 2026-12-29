@@ -512,7 +512,6 @@ export function HomePage({ data, go, action, openProduct }: {
   const recent = data.games.slice(0, 6);
   const [pick, setPick] = useState<string>();
   const featured = recent.find((game) => game.id === pick) ?? recent[0];
-  const active = data.downloads.find((task) => task.status === 'running' || task.status === 'paused');
   const canPlay = Boolean(featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
   const launchOptions = useGameLaunchOptions(featured, data);
   const spotlightArt = featured?.heroUrl ?? featured?.coverUrl;
@@ -563,12 +562,6 @@ export function HomePage({ data, go, action, openProduct }: {
 
     <HomeGamePassSection {...gamePass} open={product => openProduct ? openProduct(product) : go('store')} />
 
-    <SectionTitle title="Quick access" />
-    <div className="quick-grid">
-      <button onClick={() => go('store')}><Store /><span><strong>Install a game</strong><small>Use a verified Product ID</small></span><ChevronRight /></button>
-      <button onClick={() => go('downloads')}><Download /><span><strong>{active ? active.title : 'Install queue'}</strong><small>{active ? active.phase : 'No active downloads'}</small></span><ChevronRight /></button>
-      <button onClick={() => { showSettingsSection('runtime'); go('settings'); }}><Settings2 /><span><strong>Xodus runtime</strong><small>{data.runtime.installed ? 'Custom runtime ready' : 'Runtime setup required'}</small></span><ChevronRight /></button>
-    </div>
     <div className="support-bar"><CircleAlert /><div><strong>Compatibility status</strong><span>Package ownership and installation do not guarantee Wine, GameRuntime, or anti-cheat compatibility. Unsupported features are labelled explicitly.</span></div></div>
   </main>;
 }

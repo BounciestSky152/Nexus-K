@@ -1,9 +1,11 @@
 import {BrowserWindow,ipcMain} from 'electron';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import type {XboxVoiceCommand,XboxVoiceState} from '../shared/types.js';
+import type {XboxAudioDevices,XboxVoiceCommand,XboxVoiceState} from '../shared/types.js';
 
 type Options={authorizeControl:(event:Electron.IpcMainInvokeEvent)=>boolean;
+  /** The saved party microphone and speaker, and where a new choice is saved. */
+  devices?:()=>XboxAudioDevices;saveDevices?:(devices:XboxAudioDevices)=>void|Promise<unknown>;
   /** Reads a custom soundboard sound as base64. */
   sound?:(id:string)=>Promise<string>;stateChanged:(state:XboxVoiceState)=>void;leave:()=>Promise<void>;settled?:()=>void;canConnect?:()=>boolean};
 type Pending={id:string;command:XboxVoiceCommand;resolve:()=>void;reject:(error:Error)=>void;timer?:ReturnType<typeof setTimeout>};
@@ -20,14 +22,18 @@ export function voiceCommand(value:unknown):XboxVoiceCommand{
   if(value.type==='accept'&&only(['type','inviteId'])&&text(value.inviteId,262)&&value.inviteId.startsWith('party:')&&value.inviteId.length>6)return {type:'accept',inviteId:value.inviteId};
   if(value.type==='mute'&&only(['type','xuid','muted'])&&xuid(value.xuid)&&typeof value.muted==='boolean')return {type:'mute',xuid:value.xuid,muted:value.muted};
   if(value.type==='setMuted'&&only(['type','muted'])&&typeof value.muted==='boolean')return {type:'setMuted',muted:value.muted};
-  if((value.type==='leave'||value.type==='resume')&&only(['type']))return {type:value.type};
+  if((value.type==='leave'||value.type==='resume'||value.type==='devices')&&only(['type']))return {type:value.type};
+  if(value.type==='audioDevices'&&only(['type','input','output'])&&[value.input,value.output].every(name=>name===undefined||text(name,256)&&name.trim().length>0))
+    return {type:'audioDevices',...(value.input?{input:value.input as string}:{}),...(value.output?{output:value.output as string}:{})};
   if(value.type==='sound'&&only(['type','sound','volume'])&&text(value.sound,64)&&/^(builtin:[a-z-]{1,32}|custom:[a-f0-9-]{36})$/.test(value.sound)
     &&(value.volume===undefined||typeof value.volume==='number'&&value.volume>=0&&value.volume<=1))return {type:'sound',sound:value.sound,...(value.volume===undefined?{}:{volume:value.volume})};
   throw Error('Invalid Xbox voice command.');
 }
 
 export function voiceState(value:unknown):XboxVoiceState{
-  if(!object(value)||Object.keys(value).some(key=>!['connected','muted','audioBlocked','mutedMembers','error','levels','bands'].includes(key))
+  if(!object(value)||Object.keys(value).some(key=>!['connected','muted','audioBlocked','mutedMembers','error','levels','bands','inputDevices','outputDevices','inputDevice','outputDevice'].includes(key))
+    ||!['inputDevices','outputDevices'].every(key=>value[key]===undefined||Array.isArray(value[key])&&(value[key] as unknown[]).length<=32&&(value[key] as unknown[]).every(name=>text(name,256)&&name.length>0))
+    ||!['inputDevice','outputDevice'].every(key=>value[key]===undefined||text(value[key],256)&&(value[key] as string).length>0)
     ||typeof value.connected!=='boolean'||typeof value.muted!=='boolean'||typeof value.audioBlocked!=='boolean'
     ||!Array.isArray(value.mutedMembers)||value.mutedMembers.length>128||!value.mutedMembers.every(xuid)
     ||(value.error!==undefined&&!text(value.error,1024))
@@ -36,7 +42,9 @@ export function voiceState(value:unknown):XboxVoiceState{
     ||(value.bands!==undefined&&(!object(value.bands)||Object.keys(value.bands).length>129
       ||!Object.entries(value.bands).every(([key,bands])=>(key==='self'||xuid(key))&&typeof bands==='string'&&/^[0-9]{12}$/.test(bands)))))throw Error('Invalid Xbox voice state.');
   const levels=value.levels as Record<string,number>|undefined;const bands=value.bands as Record<string,string>|undefined;
-  return {connected:value.connected,muted:value.muted,audioBlocked:value.audioBlocked,mutedMembers:[...new Set(value.mutedMembers)],...(value.error?{error:value.error as string}:{}),...(levels&&Object.keys(levels).length?{levels:{...levels}}:{}),...(bands&&Object.keys(bands).length?{bands:{...bands}}:{})};
+  const devices={...(value.inputDevices?{inputDevices:[...new Set(value.inputDevices as string[])]}:{}),...(value.outputDevices?{outputDevices:[...new Set(value.outputDevices as string[])]}:{}),
+    ...(value.inputDevice?{inputDevice:value.inputDevice as string}:{}),...(value.outputDevice?{outputDevice:value.outputDevice as string}:{})};
+  return {connected:value.connected,muted:value.muted,audioBlocked:value.audioBlocked,mutedMembers:[...new Set(value.mutedMembers)],...(value.error?{error:value.error as string}:{}),...(levels&&Object.keys(levels).length?{levels:{...levels}}:{}),...(bands&&Object.keys(bands).length?{bands:{...bands}}:{}),...devices};
 }
 
 /** A single hidden local renderer owns party media; guides expose only remote controls. */
@@ -83,6 +91,11 @@ export class XboxVoiceHost {
       const custom=/^custom:(.+)$/.exec(command.sound)?.[1];
       if(custom){if(!this.options.sound)throw Error('That sound could not be loaded.');command={...command,clip:await this.options.sound(custom)};}
     }
+    if(command.type==='devices'||command.type==='audioDevices'){
+      if(!this.current.connected||!this.contents)throw Error('Join a party to choose audio devices.');
+      if(command.type==='audioDevices')await this.options.saveDevices?.({...(command.input?{input:command.input}:{}),...(command.output?{output:command.output}:{})});
+    }
+    if(command.type==='start'||command.type==='accept'){const devices=this.options.devices?.();if(devices?.input||devices?.output)command={...command,devices:{...devices}};}
     if(command.type==='leave'){const retry=!this.window&&this.cleanupFailed;this.fail(Error('Xbox party was left.'),false);if(retry)this.leaveParty();await this.cleanup;if(this.cleanupFailed)throw Error('Xbox could not confirm that the party was left.');return;}
     if(this.waiting>=8)throw Error('Xbox voice controls are busy. Wait a moment.');
     const connecting=command.type==='start'||command.type==='accept';
@@ -112,7 +125,7 @@ export class XboxVoiceHost {
     const window=new BrowserWindow({title:'Nexus Xbox party media',show:false,width:1,height:1,skipTaskbar:true,autoHideMenuBar:true,
       webPreferences:{preload:path.join(this.directory,'..','preload','index.cjs'),partition:'xbox-party-media',contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false,autoplayPolicy:'no-user-gesture-required'}});
     this.window=window;this.ready=false;
-    window.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>contents===this.contents&&permission==='media'&&details.mediaType==='audio'&&Date.now()<this.microphoneUntil);
+    window.webContents.session.setPermissionCheckHandler((contents,permission,_origin,details)=>contents===this.contents&&permission==='media'&&details.mediaType==='audio'&&(Date.now()<this.microphoneUntil||this.deviceAccess()));
     window.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{
       const allowed=contents===this.contents&&permission==='media'&&details.isMainFrame&&'mediaTypes' in details&&details.mediaTypes?.length===1&&details.mediaTypes[0]==='audio'&&Date.now()<this.microphoneUntil;
       this.microphoneUntil=0;callback(Boolean(allowed));
@@ -134,9 +147,18 @@ export class XboxVoiceHost {
     try{this.contents.send('xbox-voice-owner-command',{id:job.id,command:job.command});}
     catch{this.fail(Error('Xbox party media stopped. Reconnect the party.'));}
   }
-  /** Called by the owner-only raw mic IPC after an explicit unmute control was dispatched. */
+  /**
+   * Device names (and choosing a speaker) need the microphone permission check, never the capture request: allowed while
+   * the device list is asked for or a choice is applied, and while a party plays through a chosen speaker.
+   */
+  private deviceAccess():boolean{
+    const type=this.active?.command.type;
+    return type==='devices'||type==='audioDevices'||Boolean(this.options.devices?.().output&&(this.current.connected||type==='start'||type==='accept'));
+  }
+  /** Called by the owner-only raw mic IPC after an explicit unmute control, or a new microphone chosen while unmuted. */
   allowMicrophone():void{
-    if(this.active?.command.type!=='setMuted'||this.active.command.muted)throw Error('Enable the microphone with Xbox party controls.');
+    const command=this.active?.command;
+    if(!(command?.type==='setMuted'&&!command.muted)&&!(command?.type==='audioDevices'&&!this.current.muted))throw Error('Enable the microphone with Xbox party controls.');
     this.microphoneUntil=Date.now()+10_000;
   }
   private fail(error:Error,report=true):void{

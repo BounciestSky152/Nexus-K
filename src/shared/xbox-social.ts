@@ -97,16 +97,27 @@ export interface XboxVoiceApi {
   onXboxGameInvitesChanged(callback:(invites:XboxInvite[])=>void):()=>void;
 }
 
+/** Party audio devices by name; a missing one means the system default. */
+export type XboxAudioDevices={input?:string;output?:string};
 export interface XboxVoiceState {
   connected:boolean;muted:boolean;audioBlocked:boolean;mutedMembers:string[];error?:string;
+  /** Microphones and speakers party audio can use, by name; listed once Audio devices is opened. */
+  inputDevices?:string[];outputDevices?:string[];
+  /** The microphone and speaker chosen for parties, by name; absent means the system default. */
+  inputDevice?:string;outputDevice?:string;
   /** Who is audible right now, 1 (quiet) to 4 (loud), by xuid; "self" is your microphone. */
   levels?:Record<string,number>;
   /** The same speakers' voices in twelve bands, low to high, as digits 0-9: the radial visualizer around their pictures. */
   bands?:Record<string,string>;
 }
 export type XboxVoiceCommand =
-  | {type:'start';partyId?:string}
-  | {type:'accept';inviteId:string}
+  /** main attaches the saved party audio devices to start and accept. */
+  | {type:'start';partyId?:string;devices?:XboxAudioDevices}
+  | {type:'accept';inviteId:string;devices?:XboxAudioDevices}
+  /** Lists the microphones and speakers into the voice state. */
+  | {type:'devices'}
+  /** Chooses the party microphone and speaker by name; a missing one means the system default. */
+  | {type:'audioDevices';input?:string;output?:string}
   | {type:'mute';xuid:string;muted:boolean}
   | {type:'setMuted';muted:boolean}
   | {type:'leave'}

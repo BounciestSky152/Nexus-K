@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowLeft, AudioLines, Check, ListChecks, Gamepad2, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
+import { ArrowLeft, AudioLines, Check, ListChecks, Gamepad2, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Speaker, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
 import { BUILTIN_SOUNDS } from './soundboard-sounds';
 import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxPhoto, XboxVoiceState } from '../shared/types';
 import type { XboxGameSession, XboxPlayerProfile } from '../shared/xbox-social';
@@ -393,14 +393,56 @@ export function InvitePicker({ friends, members, ready, back }: { friends: XboxF
 }
 
 /** Party options under the ⋯ button: invite for everyone; kick and who can join for the leader. */
-export function PartyMenu({ connected, leader, open, others, busy, invite, kick, toggle }: { connected: boolean; leader: boolean; open: boolean; others: number; busy: boolean; invite: () => void; kick: () => void; toggle: () => void }) {
+export function PartyMenu({ connected, leader, open, others, busy, invite, kick, toggle, audioReady = false, audio }: { connected: boolean; leader: boolean; open: boolean; others: number; busy: boolean; invite: () => void; kick: () => void; toggle: () => void; audioReady?: boolean; audio?: () => void }) {
   return <div className="party-menu" role="menu">
     <button role="menuitem" onClick={invite}><UserPlus /><span>Invite people<small>{connected ? 'Friends or any gamertag' : 'Unlocks once the party connects'}</small></span></button>
+    {audio ? <button role="menuitem" disabled={!audioReady} onClick={audio}><Speaker /><span>Audio devices<small>{audioReady ? 'Microphone and speaker for parties' : 'Unlocks once party audio connects'}</small></span></button> : null}
     {leader && connected ? <>
       <button role="menuitem" disabled={!others} onClick={kick}><UserX /><span>Kick someone<small>{others ? 'Remove a member from the party' : 'Nobody else is here yet'}</small></span></button>
       <button role="menuitemcheckbox" aria-checked={open} disabled={busy} onClick={toggle}>
         {open ? <UserCheck /> : <Lock />}<span>{open ? 'Friends can join' : 'Invite only'}<small>{open ? 'Select to make it invite only' : 'Select to let friends of members join'}</small></span></button>
     </> : null}
+  </div>;
+}
+
+/** System default first, then each device; a chosen device that's unplugged stays listed so it can be changed. */
+export function deviceChoices(names: string[] = [], chosen?: string) {
+  return [undefined, ...names, ...(chosen && !names.includes(chosen) ? [chosen] : [])].map(name => ({ name, selected: (name ?? '') === (chosen ?? ''),
+    note: !name ? 'Follows your desktop sound settings' : names.includes(name) ? '' : 'Not plugged in · the system default plays' }));
+}
+
+/** Picks the party microphone and speaker; System default follows the desktop's sound settings. */
+export function AudioDevicesPanel({ voice, back }: { voice: XboxVoiceState; back: () => void }) {
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const refresh = () => { setError(''); void window.launcher.controlXboxVoice({ type: 'devices' }).catch(value => setError(reason(value))); };
+  useEffect(refresh, []);
+  async function choose(next: { input?: string; output?: string }, key: string) {
+    setBusy(key); setError('');
+    try { await window.launcher.controlXboxVoice({ type: 'audioDevices', ...(next.input ? { input: next.input } : {}), ...(next.output ? { output: next.output } : {}) }); }
+    catch (value) { setError(reason(value)); }
+    finally { setBusy(''); }
+  }
+  const section = (kind: 'input' | 'output') => {
+    const items = deviceChoices(kind === 'input' ? voice.inputDevices : voice.outputDevices, kind === 'input' ? voice.inputDevice : voice.outputDevice);
+    return <><h3>{kind === 'input' ? 'Microphone' : 'Speaker or headset'}</h3>
+      <Paged className="social-list" label={kind === 'input' ? 'microphones' : 'speakers'} style={{ flexGrow: items.length }} items={items} keyOf={item => item.name ?? 'default'} render={({ name, selected, note }) => {
+        const key = `${kind}:${name ?? ''}`;
+        return <div className="social-row">
+          <button className={`social-person audio-device${selected ? ' selected' : ''}`} aria-pressed={selected} disabled={Boolean(busy)}
+            onClick={() => { if (!selected) void choose({ input: voice.inputDevice, output: voice.outputDevice, [kind]: name }, key); }}>
+            <span className="audio-device-icon">{busy === key ? <LoaderCircle className="spin" /> : kind === 'input' ? <Mic /> : <Speaker />}</span>
+            <span className="social-name"><strong>{name ?? 'System default'}</strong>{note ? <small>{note}</small> : null}</span>
+            {selected ? <Check className="audio-device-check" aria-hidden="true" /> : null}
+          </button>
+        </div>;
+      }} /></>;
+  };
+  return <div className="social-invite audio-devices">
+    <header><button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Audio devices</strong>
+      <button className="social-icon audio-devices-refresh" onClick={refresh} aria-label="Refresh the device list" title="Refresh the device list"><RefreshCw /></button></header>
+    {section('input')}{section('output')}
+    {error ? <p className="social-error">{error}</p> : null}
   </div>;
 }
 
@@ -692,7 +734,7 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [existing, setExisting] = useState<string[]>([]);
-  const [view, setView] = useState<'party' | 'invite' | 'kick' | 'sounds'>('party');
+  const [view, setView] = useState<'party' | 'invite' | 'kick' | 'sounds' | 'audio'>('party');
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (party.phase === 'idle') void window.launcher.getXboxActiveParties().then(setExisting, () => setExisting([])); }, [party.phase]);
@@ -725,6 +767,7 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   if (view === 'invite' && partyActive) return <InvitePicker friends={friends} members={memberIds} ready={connected} back={back} />;
   if (view === 'kick' && connected && leader) return <KickPicker members={others} name={name} avatar={avatar} back={back} />;
   if (view === 'sounds' && partyActive) return <SoundboardPanel ready={voice.connected} back={back} />;
+  if (view === 'audio' && partyActive && voice.connected) return <AudioDevicesPanel voice={voice} back={back} />;
   const pick = (next: () => void) => () => { setMenu(false); next(); };
   return <div className="social-party">
     {party.phase === 'idle' || party.phase === 'error' && !party.id ? existing.length
@@ -744,9 +787,9 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
           </div>
           {partyActive ? <div className="social-party-buttons end compact" ref={menuRef}>
             <button className="social-icon party-tool" disabled={!voice.connected} onClick={() => setView('sounds')} aria-label="Soundboard" title={voice.connected ? 'Soundboard' : 'The soundboard unlocks once party audio connects'}><AudioLines /></button>
-            <button className="social-icon party-tool" aria-label="Party options" title="Invite, kick and who can join" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(current => !current)}><Ellipsis /></button>
+            <button className="social-icon party-tool" aria-label="Party options" title="Invite, kick, who can join and audio devices" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(current => !current)}><Ellipsis /></button>
             {menu ? <PartyMenu connected={connected} leader={leader} open={open} others={others.length} busy={busy}
-              invite={pick(() => setView('invite'))} kick={pick(() => setView('kick'))}
+              invite={pick(() => setView('invite'))} kick={pick(() => setView('kick'))} audioReady={voice.connected} audio={pick(() => setView('audio'))}
               toggle={pick(() => void act(() => window.launcher.setXboxPartyJoinability(open ? 'inviteOnly' : 'followedByMembers')))} /> : null}
           </div> : null}
         </div>

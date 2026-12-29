@@ -373,6 +373,16 @@
 .soundboard-volume output { flex: none; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #c3c7cc; }
 :root[data-theme="light"] .soundboard-volume { background: rgba(15, 23, 42, .06); }
 :root[data-theme="light"] .soundboard-volume output { color: #545b64; }
+/* Party audio devices */
+.audio-devices h3 { flex: none; margin: 6px 0 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9aa1a9; }
+.audio-devices-refresh { margin-left: auto; }
+.audio-device-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .08); }
+.audio-device-icon svg { width: 18px; height: 18px; }
+.audio-device.selected { background: rgba(var(--accent-rgb), .14); }
+.audio-device.selected .audio-device-icon { background: rgba(var(--accent-rgb), .3); }
+.audio-device-check { flex: none; width: 18px; height: 18px; margin-left: auto; color: var(--accent-strong, var(--green)); }
+:root[data-theme="light"] .audio-devices h3 { color: #545b64; }
+:root[data-theme="light"] .audio-device-icon { background: rgba(15, 23, 42, .07); }
 .social-icon.invite-dismiss { width: 32px; height: 32px; }
 .social-icon.invite-dismiss svg { width: 16px; height: 16px; }
 /* Friends search with the Add friend button on its right */

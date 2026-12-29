@@ -2235,6 +2235,8 @@ app.whenReady().then(async () => {
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
     newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); },
     friendAlerts: () => store.settings.friendOnlineAlerts !== false,
+    audioDevices: () => ({ ...(store.settings.partyInputDevice ? { input: store.settings.partyInputDevice } : {}), ...(store.settings.partyOutputDevice ? { output: store.settings.partyOutputDevice } : {}) }),
+    saveAudioDevices: devices => store.setSettings({ partyInputDevice: devices.input, partyOutputDevice: devices.output }),
     friendsOnline: friends => notify(onlineToast(friends)),
     runningGame: async () => {
       const operation = gameOperation;

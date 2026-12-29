@@ -9,7 +9,9 @@ export function hostVoiceState(state:VoiceState,muted:Iterable<string>):XboxVoic
   const error=state.error?.replace(/[\x00-\x1f\x7f]/g,' ').slice(0,1024);
   return {connected:state.connected,muted:state.muted,audioBlocked:state.audioBlocked,mutedMembers:[...muted],...(error?{error}:{}),
     ...(state.connected&&state.levels&&Object.keys(state.levels).length?{levels:{...state.levels}}:{}),
-    ...(state.connected&&state.bands&&Object.keys(state.bands).length?{bands:{...state.bands}}:{})};
+    ...(state.connected&&state.bands&&Object.keys(state.bands).length?{bands:{...state.bands}}:{}),
+    ...(state.connected&&state.inputDevices?{inputDevices:[...state.inputDevices]}:{}),...(state.connected&&state.outputDevices?{outputDevices:[...state.outputDevices]}:{}),
+    ...(state.connected&&state.inputDevice?{inputDevice:state.inputDevice}:{}),...(state.connected&&state.outputDevice?{outputDevice:state.outputDevice}:{})};
 }
 
 /** Media lives here once per Nexus process, independently of any guide's lifetime. */
@@ -32,12 +34,14 @@ export function XboxVoiceHost({api}:{api:XboxVoiceApi&XboxVoiceHostApi}){
     async function run(command:XboxVoiceCommand){
       if(!alive)throw Error('Xbox party media is closing.');
       switch(command.type){
-        case 'start':await voice.start(command.partyId);if(state.error)throw Error(state.error);break;
-        case 'accept':await voice.accept(command.inviteId);if(state.error)throw Error(state.error);break;
+        case 'start':voice.setDevices(command.devices??{});await voice.start(command.partyId);if(state.error)throw Error(state.error);break;
+        case 'accept':voice.setDevices(command.devices??{});await voice.accept(command.inviteId);if(state.error)throw Error(state.error);break;
         case 'setMuted':await voice.setMuted(command.muted);break;
         case 'mute':if(!members.has(command.xuid)||command.xuid===selfXuid)throw Error('That player is not a remote member of this party.');voice.mutePeer(command.xuid,command.muted);if(command.muted)muted.add(command.xuid);else muted.delete(command.xuid);publish();break;
         case 'leave':await voice.leave();break;
         case 'resume':await voice.resumeAudio();break;
+        case 'devices':await voice.listDevices();break;
+        case 'audioDevices':await voice.chooseDevices({input:command.input,output:command.output});break;
         case 'sound':{
           const builtin=/^builtin:(.+)$/.exec(command.sound)?.[1];
           if(builtin){if(!BUILTIN_SOUNDS.some(sound=>sound.id===builtin))throw Error('Unknown sound.');await voice.playSound({render:rate=>renderSound(builtin as BuiltinSound,rate)},command.volume);}

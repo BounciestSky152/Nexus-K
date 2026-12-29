@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
-import { voiceBar, VoiceAvatar, AddFriendPicker, currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
+import { voiceBar, VoiceAvatar, AddFriendPicker, currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel, AudioDevicesPanel, deviceChoices } from './OverlaySocial';
 
 const friend = (xuid: string, gamertag: string, patch: Partial<XboxFriend> = {}) => ({ xuid, gamertag, online: false, favorite: false, inParty: false, presence: '', ...patch }) as XboxFriend;
 const friends = [friend('11', 'Online Pal', { online: true }), friend('12', 'Offline Pal'), friend('13', 'Party Pal', { online: true, inParty: true })];
@@ -54,6 +54,8 @@ it('shows who can join to everyone, and kick and the visibility switch only to t
   const menu = (leader: boolean, others = 1) => renderToStaticMarkup(<PartyMenu connected leader={leader} open others={others} busy={false} invite={() => {}} kick={() => {}} toggle={() => {}} />);
   expect(menu(true)).toMatch(/Invite people.*Kick someone.*aria-checked="true"[^>]*>.*Friends can join/);
   expect(menu(false)).toContain('Invite people');
+  expect(menu(false)).not.toContain('Audio devices');
+  expect(renderToStaticMarkup(<PartyMenu connected leader={false} open others={0} busy={false} invite={() => {}} kick={() => {}} toggle={() => {}} audioReady audio={() => {}} />)).toContain('Microphone and speaker for parties');
   expect(menu(false)).not.toContain('Kick someone');
   expect(menu(false)).not.toContain('menuitemcheckbox');
   expect(menu(true, 0)).toMatch(/disabled=""[^>]*>.*Kick someone.*Nobody else is here yet/);
@@ -126,4 +128,12 @@ it('draws a radial visualizer around a talking member, mirrored left and right, 
   const quiet = renderToStaticMarkup(<VoiceAvatar name="Owl" size={26} />);
   expect(quiet).not.toContain('speaking');
   expect(quiet).toContain('--v:0.18');
+});
+
+it('lists party microphones and speakers with the system default first and marks the chosen ones', () => {
+  const html = renderToStaticMarkup(<AudioDevicesPanel voice={{ connected: true, muted: false, audioBlocked: false, mutedMembers: [], inputDevices: ['USB Microphone', 'Webcam'], outputDevices: ['Speakers'], inputDevice: 'USB Microphone', outputDevice: 'Headset' }} back={() => {}} />);
+  expect(html).toMatch(/Microphone.*System default.*1 \/ 3.*Speaker or headset.*System default.*1 \/ 3/);
+  expect(deviceChoices(['USB Microphone', 'Webcam'], 'USB Microphone').map(item => [item.name, item.selected])).toEqual([[undefined, false], ['USB Microphone', true], ['Webcam', false]]);
+  expect(deviceChoices(['Speakers'], 'Headset').at(-1)).toEqual({ name: 'Headset', selected: true, note: 'Not plugged in · the system default plays' });
+  expect(deviceChoices(undefined, undefined)).toEqual([{ name: undefined, selected: true, note: 'Follows your desktop sound settings' }]);
 });

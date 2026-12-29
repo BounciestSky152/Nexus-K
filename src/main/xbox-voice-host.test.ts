@@ -11,14 +11,14 @@ vi.mock('electron',()=>({
   constructor(options:any){this.options=options;h.windows.push(this);}
  }
 }));
-import {XboxVoiceHost,voiceCommand} from './xbox-voice-host.js';
+import {XboxVoiceHost,voiceCommand,voiceState} from './xbox-voice-host.js';
 const hosts:XboxVoiceHost[]=[];
 beforeEach(()=>{h.windows=[];h.handlers.clear();delete process.env.VITE_DEV_SERVER_URL;});
 afterEach(async()=>{for(const host of hosts.splice(0))await host.shutdown();vi.useRealTimers();});
-function fixture(){
+function fixture(extra:Partial<ConstructorParameters<typeof XboxVoiceHost>[1]>={}){
  const guide={mainFrame:{}},otherGuide={mainFrame:{}},changed=vi.fn(),leave=vi.fn(async()=>{}),busyWhenSettled:boolean[]=[];
  let host!:XboxVoiceHost;const settled=vi.fn(()=>busyWhenSettled.push(host.busy)),canConnect=vi.fn(()=>true);
- host=new XboxVoiceHost('/app/dist-electron/main',{authorizeControl:event=>(event.sender===guide||event.sender===otherGuide)&&event.senderFrame===event.sender.mainFrame,stateChanged:changed,leave,settled,canConnect});hosts.push(host);
+ host=new XboxVoiceHost('/app/dist-electron/main',{authorizeControl:event=>(event.sender===guide||event.sender===otherGuide)&&event.senderFrame===event.sender.mainFrame,stateChanged:changed,leave,settled,canConnect,...extra});hosts.push(host);
  const ipc=(name:string,event:any,...args:any[])=>h.handlers.get(name)!(event,...args);
  const own=()=>({sender:h.windows.at(-1).webContents,senderFrame:h.windows.at(-1).webContents.mainFrame});
  const event={sender:guide,senderFrame:guide.mainFrame};
@@ -158,4 +158,32 @@ it('passes each speaker\'s voice bands to the visualizers and rejects malformed 
  f.ipc('xbox-voice-owner-state',f.own(),base);expect(f.host.state.bands).toBeUndefined();
  for(const bands of [{self:'12345'},{self:'abcdefghijkl'},{nobody:'000000000000'},{self:123456789012},[]])
   expect(()=>f.ipc('xbox-voice-owner-state',f.own(),{...base,bands})).toThrow('state');
+});
+
+it('lists, saves and applies party audio devices only in a party, exposing device names but never capture',async()=>{
+ expect(voiceCommand({type:'devices'})).toEqual({type:'devices'});
+ expect(voiceCommand({type:'audioDevices',input:'USB Microphone',output:'HDMI Output'})).toEqual({type:'audioDevices',input:'USB Microphone',output:'HDMI Output'});
+ expect(voiceCommand({type:'audioDevices'})).toEqual({type:'audioDevices'});
+ for(const value of [{type:'audioDevices',input:'bad\nname'},{type:'audioDevices',output:''},{type:'audioDevices',input:'x'.repeat(257)},{type:'devices',extra:1}])expect(()=>voiceCommand(value)).toThrow('command');
+ const base={connected:true,muted:false,audioBlocked:false,mutedMembers:[]};
+ expect(()=>voiceState({...base,inputDevices:['Mic','bad\u0007']})).toThrow('state');expect(()=>voiceState({...base,outputDevice:''})).toThrow('state');
+ let devices:{input?:string;output?:string}={output:'USB Headset'};const saved:unknown[]=[];
+ const f=fixture({devices:()=>devices,saveDevices:next=>{saved.push(next);devices=next;}});
+ await expect(f.host.control({type:'devices'})).rejects.toThrow('Join a party');
+ const start=f.host.control({type:'start'});const w=await loaded();f.ipc('xbox-voice-owner-ready',f.own());
+ expect(sent(w).command).toEqual({type:'start',devices:{output:'USB Headset'}});
+ const check=w.webContents.session.setPermissionCheckHandler.mock.calls[0][0],allowed=()=>check(w.webContents,'media','file://',{mediaType:'audio'});
+ expect(allowed()).toBe(true);f.ipc('xbox-voice-owner-complete',f.own(),sent(w).id);await start;
+ f.ipc('xbox-voice-owner-state',f.own(),{...base,inputDevices:['Mic A','Mic B'],outputDevices:['USB Headset'],outputDevice:'USB Headset'});
+ expect(f.host.state).toMatchObject({inputDevices:['Mic A','Mic B'],outputDevice:'USB Headset'});
+ expect(allowed()).toBe(true);expect(check(w.webContents,'media','file://',{mediaType:'video'})).toBe(false);
+ const choose=f.host.control({type:'audioDevices',input:'Mic A'});await vi.waitFor(()=>expect(w.webContents.send).toHaveBeenCalledTimes(2));
+ expect(saved).toEqual([{input:'Mic A'}]);expect(sent(w,1).command).toEqual({type:'audioDevices',input:'Mic A'});
+ expect(()=>f.host.allowMicrophone()).not.toThrow();f.ipc('xbox-voice-owner-complete',f.own(),sent(w,1).id);await choose;
+ // No chosen speaker and nothing being chosen: device names are hidden again.
+ expect(allowed()).toBe(false);
+ f.ipc('xbox-voice-owner-state',f.own(),{...base,muted:true});
+ const again=f.host.control({type:'audioDevices',input:'Mic B'});await vi.waitFor(()=>expect(w.webContents.send).toHaveBeenCalledTimes(3));
+ expect(allowed()).toBe(true);expect(()=>f.host.allowMicrophone()).toThrow('controls');
+ f.ipc('xbox-voice-owner-complete',f.own(),sent(w,2).id);await again;
 });

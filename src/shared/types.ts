@@ -236,6 +236,9 @@ export interface Settings {
   verboseLogs: boolean;
   /** Pop up when a friend comes online. On unless turned off. */
   friendOnlineAlerts?: boolean;
+  /** Party microphone and speaker by name; unset means the system default. */
+  partyInputDevice?: string;
+  partyOutputDevice?: string;
   firstRunCompleted?: boolean;
   /** Global shortcut for the in-game overlay; empty turns it off. */
   overlayShortcut?: string;

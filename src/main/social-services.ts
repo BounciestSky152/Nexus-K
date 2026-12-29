@@ -5,7 +5,7 @@ import { Soundboard } from './soundboard.js';
 import { DismissedInvites } from './dismissed-invites.js';
 import { downloadPhoto, photoMime, preparePhoto, type OutgoingPhoto } from './xbox-photos.js';
 import type { XboxInvite, XboxRelationshipAction } from '../shared/types.js';
-import type { XboxFriend, XboxGameSession } from '../shared/xbox-social.js';
+import type { XboxAudioDevices, XboxFriend, XboxGameSession } from '../shared/xbox-social.js';
 import { XboxSocial } from './xbox-native-social.js';
 import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
@@ -35,6 +35,9 @@ type Options = {
   newInvites?: (invites: XboxInvite[]) => void;
   /** Whether friends coming online should pop up (the setting). */
   friendAlerts?: () => boolean;
+  /** The saved party microphone and speaker, and where a new choice is saved. */
+  audioDevices?: () => XboxAudioDevices;
+  saveAudioDevices?: (devices: XboxAudioDevices) => void | Promise<unknown>;
   /** Friends who came online since the last friends list, for a pop-up. */
   friendsOnline?: (friends: XboxFriend[]) => void;
 };
@@ -73,6 +76,7 @@ export class SocialServices {
     this.dismissed = new DismissedInvites(options.dismissedInvites);
     void this.dismissed.load();
     this.voice = new XboxVoiceHost(options.directory, {
+      devices: options.audioDevices, saveDevices: options.saveAudioDevices,
       authorizeControl: event => this.fromSurface(event) && Boolean(connection()),
       stateChanged: state => this.send('xbox-voice-state', state),
       leave: () => this.party.leave(),

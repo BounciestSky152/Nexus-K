@@ -1,6 +1,16 @@
-import type { XboxVoiceApi } from '../shared/types';
+import type { XboxAudioDevices, XboxVoiceApi } from '../shared/types';
 
-export type VoiceState={connected:boolean;muted:boolean;audioBlocked:boolean;error?:string;levels?:Record<string,number>;bands?:Record<string,string>};
+export type VoiceState={connected:boolean;muted:boolean;audioBlocked:boolean;error?:string;levels?:Record<string,number>;bands?:Record<string,string>;
+  inputDevices?:string[];outputDevices?:string[];inputDevice?:string;outputDevice?:string};
+
+/** A device's name as shown and saved: no control characters, at most 256 characters. */
+export const deviceName=(label:string)=>label.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,256);
+/** Microphones and speakers with names, without the "default" and "communications" aliases Chromium adds. */
+export async function namedAudioDevices():Promise<MediaDeviceInfo[]>{
+  return (await navigator.mediaDevices.enumerateDevices()).filter(device=>(device.kind==='audioinput'||device.kind==='audiooutput')&&deviceName(device.label)&&device.deviceId!=='default'&&device.deviceId!=='communications');
+}
+type Sinkable={setSinkId?:(id:string)=>Promise<void>};
+const sink=(target:object|undefined,id:string)=>(target as Sinkable|undefined)?.setSinkId?.(id).catch(()=>{});
 
 /** RMS of an analyser's current window mapped to 0 (silent) .. 4 (loud). */
 export function meterLevel(samples:Float32Array):number{
@@ -49,6 +59,10 @@ export class XboxVoice {
   private relayConnected=false;
   private confirming=false;
   private state:VoiceState={connected:false,muted:true,audioBlocked:false};
+  /** The party microphone and speaker by name; unset means the system default. */
+  private devices:XboxAudioDevices={};
+  /** The chosen speaker's device ID ('' plays through the default). */
+  private outputId='';
   constructor(private readonly api:XboxVoiceApi,private readonly changed:(state:VoiceState)=>void){}
   private update(patch:Partial<VoiceState>):void{this.state={...this.state,...patch};this.changed({...this.state});}
   private send(type:string,content:Record<string,unknown>):void{
@@ -86,6 +100,7 @@ export class XboxVoice {
     try{
       const pc=new RTCPeerConnection({});this.pc=pc;
       this.context=new AudioContext();this.mixer=this.context.createMediaStreamDestination();this.silence=this.mixer.stream;
+      if(this.devices.output)void this.applyOutput();
       const channel=pc.createDataChannel('control',{ordered:true,protocol:'controlV1'});this.channel=channel;
       channel.onopen=()=>{if(generation!==this.generation)return;this.send('SessionConfiguration',{messageVersion:1,useSessionDocumentForPrivacy:false});void this.complete(generation);};
       channel.onclose=()=>{if(generation===this.generation)void this.failed(generation,'Xbox party audio disconnected.');};
@@ -117,7 +132,7 @@ export class XboxVoice {
       pc.ontrack=event=>{
         event.track.enabled=false;
         if(generation!==this.generation){event.track.stop();return;}
-        const audio=document.createElement('audio');audio.autoplay=true;audio.srcObject=new MediaStream([event.track]);
+        const audio=document.createElement('audio');audio.autoplay=true;audio.srcObject=new MediaStream([event.track]);if(this.outputId)void sink(audio,this.outputId);
         this.audio.set(event.transceiver.mid??event.track.id,audio);
         try{if(this.context){const analyser=this.context.createAnalyser();analyser.fftSize=512;this.context.createMediaStreamSource(new MediaStream([event.track])).connect(analyser);this.meters.set(event.transceiver.mid??event.track.id,analyser);this.startMeters();}}catch{/* Level meters are cosmetic. */}
         void audio.play().catch(()=>{if(generation===this.generation)this.update({audioBlocked:true});});
@@ -149,7 +164,10 @@ export class XboxVoice {
     if(!this.state.connected||!this.sender)throw Error('Connect a party before enabling the microphone.');
     const generation=this.generation;await this.api.allowXboxMicrophone();
     if(generation!==this.generation||version!==this.microphoneVersion||!this.sender)throw Error('The party disconnected before microphone capture started.');
-    const microphone=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+    const input=await this.deviceId('audioinput',this.devices.input);
+    if(generation!==this.generation||version!==this.microphoneVersion||!this.sender)throw Error('The party disconnected before microphone capture started.');
+    // ideal, not exact: an unplugged microphone falls back to the default instead of failing.
+    const microphone=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,...(input?{deviceId:{ideal:input}}:{})},video:false});
     try{
       if(generation!==this.generation||version!==this.microphoneVersion||!this.sender)throw Error('The party disconnected before microphone capture started.');
       await this.sender.replaceTrack(microphone.getAudioTracks()[0]);
@@ -202,6 +220,34 @@ export class XboxVoice {
       this.lastLevels=key;this.update({levels:Object.keys(levels).length?levels:undefined,bands:Object.keys(bands).length?bands:undefined});
     },80);
   }
+  /** Uses these devices from now on and for the next party; main saves the choice. */
+  setDevices(devices:XboxAudioDevices):void{
+    this.devices={...(devices.input?{input:devices.input}:{}),...(devices.output?{output:devices.output}:{})};
+    this.update({inputDevice:this.devices.input,outputDevice:this.devices.output});
+  }
+  /** Publishes the microphones and speakers that can be chosen. */
+  async listDevices():Promise<void>{
+    const devices=await namedAudioDevices().catch(()=>[]);
+    const names=(kind:MediaDeviceKind)=>[...new Set(devices.filter(device=>device.kind===kind).map(device=>deviceName(device.label)))].slice(0,32);
+    this.update({inputDevices:names('audioinput'),outputDevices:names('audiooutput')});
+  }
+  /** Switches devices during a party: the speaker at once, and the microphone too when it's live. */
+  async chooseDevices(devices:XboxAudioDevices):Promise<void>{
+    const input=this.devices.input;this.setDevices(devices);
+    await this.applyOutput();
+    if(this.devices.input!==input&&this.microphone&&!this.state.muted)await this.setMuted(false);
+  }
+  private async deviceId(kind:'audioinput'|'audiooutput',name?:string):Promise<string|undefined>{
+    if(!name)return undefined;
+    try{return (await namedAudioDevices()).find(device=>device.kind===kind&&deviceName(device.label)===name)?.deviceId;}catch{return undefined;}
+  }
+  /** Plays party voices and the soundboard through the chosen speaker, or the default when it isn't plugged in. */
+  private async applyOutput():Promise<void>{
+    const generation=this.generation,id=await this.deviceId('audiooutput',this.devices.output)??'';
+    if(generation!==this.generation)return;
+    this.outputId=id;
+    await Promise.all([...[...this.audio.values()].map(audio=>sink(audio,id)),sink(this.context,id)]);
+  }
   async resumeAudio():Promise<void>{
     await this.context?.resume();await Promise.all([...this.audio.values()].map(audio=>audio.play()));this.update({audioBlocked:false});
   }
@@ -219,7 +265,7 @@ export class XboxVoice {
     this.silence?.getTracks().forEach(t=>t.stop());this.silence=undefined;
     for(const audio of this.audio.values()){audio.pause();audio.srcObject=null;}this.audio.clear();this.peers.clear();this.mutedPeers.clear();
     this.channel?.close();this.channel=undefined;this.pc?.close();this.pc=undefined;this.sender=undefined;
-    void this.context?.close().catch(()=>{});this.context=undefined;this.partyId=undefined;this.relayConnected=false;this.confirming=false;
+    void this.context?.close().catch(()=>{});this.context=undefined;this.outputId='';this.partyId=undefined;this.relayConnected=false;this.confirming=false;
   }
   async leave():Promise<void>{this.closeMedia();this.update({connected:false,muted:true});await this.api.leaveXboxParty();}
 }

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "development",
-  "dxvkSourceLockSha256": "14f1882ae0be994fa8d3eb9541dafb0c09e3cbd3773e7bc9dfe8fd2fda384fff",
+  "dxvkSourceLockSha256": "3b8096b64ea454d6951673ea0fdd7e8a3d773a1fb7beb62d9ee68617f9893346",
   "sources": {
     "wine": {
       "url": "https://github.com/xodus-gaming/wine.git",
@@ -13,7 +13,7 @@
     },
     "nghttp2": {
       "url": "https://github.com/nghttp2/nghttp2.git",
-      "commit": "9abd276f53fe5d92642bd9cdd1209340b9abf300",
+      "commit": "4d0725b62fd4c1b9d950340a5e469a8ffb44a671",
       "version": "1.73.0-DEV"
     },
     "vkd3d": {

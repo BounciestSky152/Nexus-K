@@ -80,6 +80,8 @@ export interface BackendStatus {
 }
 
 export type RuntimeChannel = 'stable' | 'experimental';
+/** Launcher updates: Stable waits until a release has been out for 6 hours; Chaos takes every release at once. */
+export type LauncherChannel = 'stable' | 'chaos';
 
 export interface RuntimeStatus {
   installed: boolean;
@@ -208,6 +210,7 @@ export interface Settings {
   /** Experimental UWP Mode: lets games opt in to wine-pogue. */
   experimentalUwp?: boolean;
   runtimeChannel?: RuntimeChannel;
+  launcherChannel?: LauncherChannel;
   installRoot: string;
   market: string;
   parallelDownloads: number;
@@ -236,6 +239,10 @@ export interface LauncherUpdate {
   canInstall?: boolean;
   restartRequired?: boolean;
   canRollback?: boolean;
+  channel?: LauncherChannel;
+  /** A newer release that Stable is still holding back, and when Stable offers it. */
+  heldVersion?: string;
+  heldUntil?: string;
 }
 
 export interface GameUpdate {
@@ -432,6 +439,7 @@ export interface LauncherApi {
   checkKeyring(): Promise<KeyringStatus>;
   startKeyring(): Promise<KeyringStatus>;
   checkLauncherUpdate(): Promise<LauncherUpdate | undefined>;
+  setLauncherChannel(channel: LauncherChannel): Promise<LauncherUpdate | undefined>;
   installLauncherUpdate(): Promise<void>;
   restartLauncher(): Promise<void>;
   rollbackLauncherUpdate(): Promise<void>;

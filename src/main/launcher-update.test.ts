@@ -3,14 +3,14 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { LauncherUpdater, installerName, launcherCandidate, type RunInstaller } from './launcher-update.js';
+import { LauncherUpdater, installerName, launcherCandidate, selectLauncherRelease, type RunInstaller } from './launcher-update.js';
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true }); });
 
 const installer = (version: string) => Buffer.from(`#!/bin/sh\n# Xodus Nexus K ${version} installer\nexit 0\n__XODUS_NEXUS_K_PAYLOAD__\n${'x'.repeat(64)}`);
 function release(version = '0.2.3', size = installer(version).length) {
   const name = installerName(version);
-  return { tag_name: `v${version}`, assets: [
+  return { tag_name: `v${version}`, published_at: '2026-01-01T00:00:00Z' as string | undefined, assets: [
     { name, size, browser_download_url: `https://github.com/BounciestSky152/xodus-nexus-k/releases/download/v${version}/${name}` },
     { name: `${name}.sha512sum`, size: 200, browser_download_url: `https://github.com/BounciestSky152/xodus-nexus-k/releases/download/v${version}/${name}.sha512sum` },
   ] };
@@ -46,6 +46,40 @@ async function fixture(bad = '') {
 const current = (root: string) => fs.readlink(path.join(root, 'opt', 'current'));
 
 describe('.sh launcher updater', () => {
+  it('holds a release on Stable until it is 6 hours old and offers every release at once on Chaos', () => {
+    const now = Date.parse('2026-12-29T12:00:00Z');
+    const fresh = { ...release('0.0.49.80'), published_at: '2026-12-29T09:00:00Z' };
+    const older = { ...release('0.0.49.79'), published_at: '2026-12-29T05:00:00Z' };
+    expect(selectLauncherRelease([fresh, older], '0.0.49.78', 'stable', now)).toMatchObject({ candidate: { version: '0.0.49.79' }, held: { version: '0.0.49.80', until: Date.parse('2026-12-29T15:00:00Z') } });
+    expect(selectLauncherRelease([fresh, older], '0.0.49.78', 'chaos', now)).toEqual({ candidate: expect.objectContaining({ version: '0.0.49.80' }) });
+    expect(selectLauncherRelease([fresh], '0.0.49.78', 'stable', now)).toEqual({ candidate: undefined, held: { version: '0.0.49.80', until: Date.parse('2026-12-29T15:00:00Z') } });
+    // Exactly six hours is old enough; a release with no publish time never is on Stable.
+    expect(launcherCandidate([{ ...fresh, published_at: '2026-12-29T06:00:00Z' }], '0.0.49.78', 'stable', now)?.version).toBe('0.0.49.80');
+    expect(launcherCandidate([{ ...fresh, published_at: undefined }], '0.0.49.78', 'stable', now)).toBeUndefined();
+    expect(launcherCandidate([{ ...fresh, published_at: undefined }], '0.0.49.78', 'chaos', now)?.version).toBe('0.0.49.80');
+    // Chaos also takes launcher test builds (prereleases); Stable never does, and other tags stay out of both.
+    const test = { ...release('0.0.49.81'), prerelease: true };
+    expect(launcherCandidate([test, older], '0.0.49.78', 'chaos', now)?.version).toBe('0.0.49.81');
+    expect(launcherCandidate([test, older], '0.0.49.78', 'stable', now)?.version).toBe('0.0.49.79');
+    expect(launcherCandidate([{ ...test, tag_name: 'backend-v0.2.26' }, { ...test, tag_name: 'runtime-11.0-experimental' }], '0.0.49.78', 'chaos', now)).toBeUndefined();
+    // Neither channel goes backwards: a newer launcher from Chaos stays put on Stable.
+    expect(selectLauncherRelease([fresh, older], '0.0.49.80', 'stable', now)).toEqual({ candidate: undefined, held: undefined });
+  });
+
+  it('reports a held release on Stable and offers it after switching to Chaos', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nexus-update-test-')); roots.push(root);
+    const fresh = { ...release(), published_at: new Date(Date.now() - 60_000).toISOString() };
+    const fetcher = (async () => new Response(JSON.stringify([fresh]))) as typeof fetch;
+    const updater = new LauncherUpdater('0.2.2', true, path.join(root, 'data'), () => {}, fetcher, path.join(root, 'opt'));
+    await updater.initialize(); await updater.check();
+    expect(updater.state).toMatchObject({ channel: 'stable', latestVersion: undefined, heldVersion: '0.2.3' });
+    updater.setChannel('chaos');
+    expect(updater.state).toMatchObject({ channel: 'chaos', latestVersion: undefined, heldVersion: undefined });
+    await updater.check();
+    expect(updater.state).toMatchObject({ channel: 'chaos', latestVersion: '0.2.3', heldVersion: undefined, heldUntil: undefined });
+    updater.setChannel('stable', false);
+  });
+
   it('ignores backend/runtime tags, prereleases, AppImage-only and foreign assets', () => {
     expect(launcherCandidate([{ ...release('9.0.0'), tag_name: 'backend-v9.0.0' }, { ...release('8.0.0'), prerelease: true }, release('0.2.3'), release('0.2.4')], '0.2.2')?.version).toBe('0.2.4');
     expect(launcherCandidate([release()], '0.2.3')).toBeUndefined();

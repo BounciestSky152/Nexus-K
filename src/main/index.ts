@@ -1381,6 +1381,7 @@ function registerDemoIpc(catalogMarket: () => string): void {
   ipcMain.handle('keyring-check', () => ({ state: 'ready', gameMode: false, canStart: false, message: 'Sample system wallet is running and unlocked. No real keyring is accessed.' }));
   ipcMain.handle('keyring-start', () => ({ state: 'ready', gameMode: false, canStart: false, message: 'Demo mode does not start real services.' }));
   ipcMain.handle('check-launcher-update', () => snapshot().launcherUpdate);
+  ipcMain.handle('launcher-channel', () => snapshot().launcherUpdate);
   ipcMain.handle('install-launcher-update', () => {});
   ipcMain.handle('restart-launcher', () => {});
   ipcMain.handle('rollback-launcher-update', () => {});
@@ -1484,6 +1485,16 @@ function registerIpc(): void {
     return result;
   });
   ipcMain.handle('check-launcher-update', async () => { await checkLauncherUpdate(); emitSnapshot(); return snapshot().launcherUpdate; });
+  ipcMain.handle('launcher-channel', async (_event, channel: unknown) => {
+    if (channel !== 'stable' && channel !== 'chaos') throw new Error('Unknown launcher update channel.');
+    if (launcherUpdater.state.updating) throw new Error('Wait for the launcher update to finish.');
+    await store.setSettings({ launcherChannel: channel });
+    launcherUpdater.setChannel(channel);
+    emitSnapshot();
+    await checkLauncherUpdate();
+    emitSnapshot();
+    return snapshot().launcherUpdate;
+  });
   ipcMain.handle('install-launcher-update', async () => { ensureIdle(); if (authState.running) throw new Error('Wait for sign-in to finish.'); await launcherUpdater.install(); });
   ipcMain.handle('rollback-launcher-update', async () => { ensureIdle(); await launcherUpdater.rollback(); });
   ipcMain.handle('restart-launcher', () => {
@@ -2248,6 +2259,7 @@ app.whenReady().then(async () => {
       return { title: target.title, launched: true };
     } });
   launcherUpdater = new LauncherUpdater(releaseVersion(app.getVersion()), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
+  launcherUpdater.setChannel(store.settings.launcherChannel === 'chaos' ? 'chaos' : 'stable', false);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
     ? process.env.XDG_DATA_HOME : path.join(os.homedir(), '.local', 'share');

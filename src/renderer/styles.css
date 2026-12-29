@@ -546,6 +546,8 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .diagnostic-path { overflow-wrap: anywhere; color: var(--muted); font-size: 10px; }
 .launcher-card { display: flex; align-items: center; justify-content: space-between; gap: 15px; flex-wrap: wrap; }
 .launcher-card .settings-heading { margin: 0; }
+.launcher-channel { flex: 1 0 100%; display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.launcher-channel .runtime-channel { margin: 0; }
 .button-row a.primary { display: inline-flex; align-items: center; gap: 8px; padding: 0 17px; min-height: 39px; border-radius: 999px; background: var(--accent-strong); color: var(--on-accent); border: 1px solid transparent; font-size: 12px; font-weight: 650; text-decoration: none; }
 .button-row a.primary:hover { background: var(--green-hover); }
 .button-row a.primary svg { width: 17px; height: 17px; }

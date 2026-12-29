@@ -64,6 +64,17 @@ function StatusDot({ tone = 'green' }: { tone?: 'green' | 'amber' | 'red' }) {
   return <span className={`status-dot ${tone}`} />;
 }
 
+/** The launcher card's status line, including when Stable offers a release it is holding back. */
+export function launcherNote(update?: AppSnapshot['launcherUpdate']): string {
+  let held = '';
+  if (update?.heldVersion && update.heldUntil) {
+    const at = new Date(update.heldUntil);
+    held = `Version ${update.heldVersion} comes to Stable on ${at.toLocaleDateString(undefined, { weekday: 'short' })} at ${at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.`;
+  }
+  if (update?.latestVersion) return `Version ${update.latestVersion} is available.${held ? ` ${held}` : ''}`;
+  return held || 'Check GitHub for launcher updates.';
+}
+
 export function GameTitle({ title }: { title: string }) {
   return <strong title={title}>{title}</strong>;
 }
@@ -1566,7 +1577,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
           {data.launcherUpdate?.phase ? <p>{data.launcherUpdate.phase}</p> : null}
           {data.launcherUpdate?.updating ? <div className="progress-track"><i style={{ width: `${data.launcherUpdate.progress ?? 0}%` }} /></div> : null}
           {data.launcherUpdate?.error ? <div className="alert amber"><CircleAlert /><span>{data.launcherUpdate.error}</span></div> : null}
-          <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">XODUS NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{data.launcherUpdate?.latestVersion ? `Version ${data.launcherUpdate.latestVersion} is available.` : 'Check GitHub for launcher updates.'}</p></div></div>
+          <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">XODUS NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{launcherNote(data.launcherUpdate)}</p></div></div>
           <div className="button-row">
             {data.launcherUpdate?.latestVersion && data.launcherUpdate.canInstall && !data.launcherUpdate.restartRequired ? <button className="primary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current version is kept so you can restore it. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{data.launcherUpdate.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
             {data.launcherUpdate?.releaseUrl && !data.launcherUpdate.canInstall ? <a className="primary" href={data.launcherUpdate.releaseUrl} target="_blank" rel="noreferrer"><ArrowDownToLine />Download update</a> : null}
@@ -1574,6 +1585,17 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
             {data.launcherUpdate?.canRollback ? <button className="secondary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Restore previous launcher?', message: 'Your settings and games will not change.', confirmLabel: 'Restore launcher' })) void invoke('launcher-rollback', () => window.launcher.rollbackLauncherUpdate()); }}>Restore previous launcher</button> : null}
             <button className="secondary" disabled={data.launcherUpdate?.checking || data.launcherUpdate?.updating || data.launcherUpdate?.restartRequired} onClick={() => invoke('update-check', () => window.launcher.checkLauncherUpdate(), 'Update check finished.')}>{data.launcherUpdate?.checking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
             <button className="secondary" disabled={Boolean(busy)} title="Add Nexus K with artwork, including while Steam is running." onClick={() => invoke('steam-launcher', () => window.launcher.addToSteam(), 'Nexus K added to Steam.')}><Plus />Add Nexus K to Steam</button>
+          </div>
+          <div className="launcher-channel">
+            <h3 className="settings-subheading">Update channel</h3>
+            <div className="runtime-channel" role="radiogroup" aria-label="Launcher update channel">
+              {([['stable', 'Stable', 'Offers a new version once it has been out for 6 hours, so a broken release can be pulled before it reaches you.'], ['chaos', 'Chaos', 'Offers every release from GitHub the moment it\u2019s published, test builds included. Expect bugs.']] as const).map(([channel, label, note]) =>
+                <label key={channel} className={`runtime-channel-option ${(data.settings.launcherChannel ?? 'stable') === channel ? 'active' : ''}`}>
+                  <input type="radio" name="launcher-channel" value={channel} checked={(data.settings.launcherChannel ?? 'stable') === channel} disabled={Boolean(busy) || Boolean(data.launcherUpdate?.updating)}
+                    onChange={() => invoke('launcher-channel', () => window.launcher.setLauncherChannel(channel), channel === 'chaos' ? 'Chaos channel selected. Every new release will be offered.' : 'Stable channel selected.')} />
+                  <span><strong>{label}</strong><small>{note}</small></span>
+                </label>)}
+            </div>
           </div>
         </section>
       </SettingsPane>

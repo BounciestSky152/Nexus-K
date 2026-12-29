@@ -3,15 +3,18 @@ import { constants, promises as fs } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import type { LauncherUpdate } from '../shared/types.js';
+import type { LauncherChannel, LauncherUpdate } from '../shared/types.js';
 import { isNewerVersion } from '../shared/utils.js';
 
 const REPO = 'BounciestSky152/xodus-nexus-k';
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 const INSTALLER_MAGIC = '#!/bin/sh\n# Xodus Nexus K ';
 interface Asset { name: string; browser_download_url: string; size: number }
-interface Release { tag_name: string; name?: string | null; draft?: boolean; prerelease?: boolean; assets: Asset[] }
-export interface LauncherCandidate { version: string; installer: Asset; checksum: Asset; releaseUrl: string }
+interface Release { tag_name: string; name?: string | null; draft?: boolean; prerelease?: boolean; published_at?: string | null; assets: Asset[] }
+export interface LauncherCandidate { version: string; installer: Asset; checksum: Asset; releaseUrl: string; publishedAt?: number }
+/** Stable offers a release only once it has been out this long, so a broken one can be pulled first. */
+export const STABLE_HOLD_MS = 6 * 60 * 60 * 1000;
+export interface LauncherSelection { candidate?: LauncherCandidate; held?: { version: string; until: number } }
 /** Runs a verified installer; resolves when it exits successfully. */
 export type RunInstaller = (file: string) => Promise<void>;
 
@@ -21,10 +24,12 @@ export const defaultInstallRoot = () => path.join(os.homedir(), '.local', 'opt',
 function assetUrl(url: string, tag: string, name: string): boolean {
   return url === `https://github.com/${REPO}/releases/download/${tag}/${name}`;
 }
-export function launcherCandidate(releases: Release[], current: string): LauncherCandidate | undefined {
+/** Valid launcher releases newer than current, newest first. Chaos also takes prereleases. */
+function launcherReleases(releases: Release[], current: string, prereleases: boolean): LauncherCandidate[] {
   // A "(bridge)" release only exists to move launchers that predate four-part
   // versions (such as 0.0.50) onto them; newer launchers already have its app.
-  const stable = releases.filter(r => !r.draft && !r.prerelease && !/\(bridge\)/i.test(r.name ?? '') && /^v\d+\.\d+\.\d+(?:\.\d+)?$/.test(r.tag_name));
+  const stable = releases.filter(r => !r.draft && (prereleases || !r.prerelease) && !/\(bridge\)/i.test(r.name ?? '') && /^v\d+\.\d+\.\d+(?:\.\d+)?$/.test(r.tag_name));
+  const found: LauncherCandidate[] = [];
   stable.sort((a, b) => isNewerVersion(a.tag_name, b.tag_name) ? -1 : isNewerVersion(b.tag_name, a.tag_name) ? 1 : 0);
   for (const r of stable) {
     if (!isNewerVersion(r.tag_name, current)) continue;
@@ -35,9 +40,22 @@ export function launcherCandidate(releases: Release[], current: string): Launche
         !assetUrl(checksum.browser_download_url, r.tag_name, checksum.name) ||
         !Number.isSafeInteger(installer.size) || installer.size < 64 || installer.size > 1024 ** 3 ||
         !Number.isSafeInteger(checksum.size) || checksum.size < 1 || checksum.size > 4096) continue;
-    return { version: r.tag_name.slice(1), installer, checksum, releaseUrl: `https://github.com/${REPO}/releases/tag/${r.tag_name}` };
+    const published = Date.parse(r.published_at ?? '');
+    found.push({ version: r.tag_name.slice(1), installer, checksum, releaseUrl: `https://github.com/${REPO}/releases/tag/${r.tag_name}`, publishedAt: Number.isFinite(published) ? published : undefined });
   }
-  return undefined;
+  return found;
+}
+/** Chaos: the newest release. Stable: the newest release out for 6 hours, plus any newer one it is holding back. */
+export function selectLauncherRelease(releases: Release[], current: string, channel: LauncherChannel = 'stable', now = Date.now()): LauncherSelection {
+  const found = launcherReleases(releases, current, channel === 'chaos');
+  if (channel === 'chaos') return { candidate: found[0] };
+  // A release without a publish time can't be shown to be old enough.
+  const candidate = found.find(r => r.publishedAt !== undefined && now - r.publishedAt >= STABLE_HOLD_MS);
+  const newest = found[0];
+  return { candidate, held: newest && newest !== candidate && newest.publishedAt !== undefined ? { version: newest.version, until: newest.publishedAt + STABLE_HOLD_MS } : undefined };
+}
+export function launcherCandidate(releases: Release[], current: string, channel: LauncherChannel = 'stable', now = Date.now()): LauncherCandidate | undefined {
+  return selectLauncherRelease(releases, current, channel, now).candidate;
 }
 
 const runShell: RunInstaller = file => new Promise((resolve, reject) => {
@@ -56,11 +74,28 @@ export class LauncherUpdater {
   private journal?: Journal;
   private checking?: Promise<void>;
   private controller?: AbortController;
+  private channel: LauncherChannel = 'stable';
+  private recheck?: ReturnType<typeof setTimeout>;
   cancel(): void { this.controller?.abort(); }
+  /** Picks the update channel. What the other channel offered is forgotten until the next check. */
+  setChannel(channel: LauncherChannel, notify = true): void {
+    this.channel = channel; this.state.channel = channel;
+    this.candidate = undefined; this.scheduleRecheck();
+    this.state.latestVersion = this.state.releaseUrl = this.state.heldVersion = this.state.heldUntil = undefined;
+    if (notify) this.changed();
+  }
+  /** While Stable holds a release back, look again once it is old enough. */
+  private scheduleRecheck(until?: number): void {
+    clearTimeout(this.recheck); this.recheck = undefined;
+    if (until === undefined) return;
+    const delay = Math.min(Math.max(until - Date.now() + 60_000, 60_000), STABLE_HOLD_MS + 60_000);
+    this.recheck = setTimeout(() => { this.recheck = undefined; void this.check(); }, delay);
+    this.recheck.unref?.();
+  }
   constructor(private version: string, private enabled: boolean, private userData: string,
     private changed: () => void, private fetcher: typeof fetch = fetch,
     private installRoot: string = defaultInstallRoot(), private runInstaller: RunInstaller = runShell) {
-    this.state = { currentVersion: version, checking: false, canInstall: false };
+    this.state = { currentVersion: version, checking: false, canInstall: false, channel: 'stable' };
   }
   private get journalFile() { return path.join(this.userData, 'launcher-update.json'); }
   private get current() { return path.join(this.installRoot, 'current'); }
@@ -93,9 +128,13 @@ export class LauncherUpdater {
       if (!response.ok) throw new Error(`GitHub update check returned HTTP ${response.status}.`);
       const releases = await response.json() as Release[];
       if (!Array.isArray(releases)) throw new Error('Invalid GitHub release list.');
-      this.candidate = launcherCandidate(releases, this.version);
+      const selection = selectLauncherRelease(releases, this.version, this.channel);
+      this.candidate = selection.candidate;
       this.state.latestVersion = this.candidate?.version;
       this.state.releaseUrl = this.candidate?.releaseUrl;
+      this.state.heldVersion = selection.held?.version;
+      this.state.heldUntil = selection.held ? new Date(selection.held.until).toISOString() : undefined;
+      this.scheduleRecheck(selection.held?.until);
     } catch (error) { this.state.error = (error as Error).message; }
     finally { this.state.checking = false; this.state.checkedAt = new Date().toISOString(); this.changed(); }
   }

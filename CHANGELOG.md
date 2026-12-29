@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Launcher update channels.** Settings > General now has an Update channel choice. Stable, the default, only offers a new launcher version once it has been out for 6 hours, so a broken release can be pulled first; it also says when the newer version will arrive, and checks again then. Chaos offers every release from GitHub the moment it's published, test builds included.
 - **A new Home page.** Home now greets you by name and opens on a Jump back in banner showing your most recent game's art. A row of your recent games runs along the bottom of the banner: pick one to bring it into the banner, then press Play. Recently installed games are now wide art cards, and the shortcuts and the compatibility note are tidier rounded cards.
 - **Rounded fields.** Text boxes, number boxes and dropdowns now have the same rounded ends as the buttons: in Settings, in the Store's Product ID form, in a game's launch options and in the Achievements filter.
 - **Transitions twice as fast.** Page, panel, overlay, toast and hover transitions take half as long. Looping animations such as spinners are unchanged.

@@ -21,6 +21,7 @@ const api: LauncherApi = {
   checkKeyring: () => ipcRenderer.invoke('keyring-check'),
   startKeyring: () => ipcRenderer.invoke('keyring-start'),
   checkLauncherUpdate: () => ipcRenderer.invoke('check-launcher-update'),
+  setLauncherChannel: (channel) => ipcRenderer.invoke('launcher-channel', channel),
   installLauncherUpdate: () => ipcRenderer.invoke('install-launcher-update'),
   restartLauncher: () => ipcRenderer.invoke('restart-launcher'),
   rollbackLauncherUpdate: () => ipcRenderer.invoke('rollback-launcher-update'),

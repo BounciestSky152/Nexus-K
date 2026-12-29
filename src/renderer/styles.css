@@ -518,6 +518,54 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .download-actions { display: flex; gap: 5px; }
 .download-actions button { width: 33px; height: 33px; border: 1px solid var(--line); background: #30343a; display: grid; place-items: center; cursor: pointer; }
 .download-actions button:hover { background: #3a3f45; }
+/* Install queue: the current install in full detail. */
+.download-hero { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 22px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.download-hero-art { width: 150px; aspect-ratio: 1; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: #30343a; color: var(--muted); }
+.download-hero-art img { width: 100%; height: 100%; object-fit: cover; }
+.download-hero-art > svg { width: 36px; height: 36px; }
+.download-hero-body { min-width: 0; display: grid; gap: 14px; }
+.download-hero-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.download-hero-title { min-width: 0; display: grid; gap: 4px; }
+.download-hero-title .overline { color: var(--accent-text, var(--green)); }
+.download-hero.paused .download-hero-title .overline { color: #e1b653; }
+.download-hero-title h2 { margin: 0; font-size: 22px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.download-hero-title small { color: var(--muted); font-size: 11px; }
+.download-hero-percent { font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.download-hero-percent small { margin-left: 2px; color: var(--muted); font-size: 18px; }
+.download-hero-bar { height: 8px; margin: 0; border-radius: 999px; }
+.download-hero-bar i { border-radius: 999px; }
+.download-hero.paused .download-hero-bar i { background: #e1b653; }
+.download-hero-phase { margin: 0; color: var(--muted); font-size: 12px; }
+.download-stages { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 11px; }
+.download-stages li { display: inline-flex; align-items: center; gap: 7px; }
+.download-stages li > :is(span, svg) { box-sizing: border-box; width: 18px; height: 18px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; font-size: 9px; font-weight: 700; }
+.download-stages li.done > svg { padding: 3px; border-color: transparent; background: rgba(var(--accent-rgb), .18); color: var(--accent-text, var(--green)); }
+.download-stages li.current { color: inherit; font-weight: 600; }
+.download-stages li.current > span { border-color: var(--green); background: var(--green); color: var(--on-accent, #fff); }
+.download-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.download-stat { min-width: 0; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.download-stat > svg { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: rgba(var(--accent-rgb), .14); color: var(--accent-text, var(--green)); }
+.download-stat > span { min-width: 0; display: grid; gap: 1px; }
+.download-stat small { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.download-stat strong { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.download-stat em { color: var(--muted); font-size: 10px; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.download-stat.warn > svg { background: rgba(225,182,83,.16); color: #e1b653; }
+.download-stat.warn em { color: #e1b653; }
+.download-graph { position: relative; height: 74px; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.03); }
+.download-graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.download-graph .area { fill: rgba(var(--accent-rgb), .2); }
+.download-graph .line { fill: none; stroke: var(--green); stroke-width: 2; }
+.download-graph-label { position: absolute; top: 7px; left: 10px; color: var(--muted); font-size: 10px; }
+.download-graph-label.bottom { top: auto; bottom: 7px; left: auto; right: 10px; }
+.download-graph.empty { display: grid; place-items: center; color: var(--muted); font-size: 11px; }
+.download-hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.download-hero-path { min-width: 0; display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.download-hero-path svg { width: 14px; height: 14px; flex: none; }
+.download-hero .task-log { margin: 0; }
+:root[data-theme="light"] .download-hero-art { background: #d7dade; }
+:root[data-theme="light"] :is(.download-stat, .download-graph) { background: rgba(15,23,42,.045); }
+@media (max-width: 1100px) { .download-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 820px) { .download-hero { grid-template-columns: 1fr; } .download-hero-art { width: 96px; } }
 .download-actions svg { width: 16px; }
 .task-log, .build-log { max-height: 240px; overflow: auto; white-space: pre-wrap; background: #111315; border: 1px solid #3b3f44; color: #b0b6bb; padding: 11px; font: 9px/1.5 monospace; }
 .task-log { margin: 12px 0 0; }

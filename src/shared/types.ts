@@ -158,6 +158,9 @@ export interface GameLaunchOptions {
   vcReason?: string;
 }
 
+export type DownloadStage = 'initializing' | 'metadata' | 'downloading' | 'finalizing' | 'complete' | 'failed';
+/** Samples kept in DownloadTask.speedHistory: one every 2 seconds for 3 minutes. */
+export const DOWNLOAD_SPEED_SAMPLES = 90;
 export interface DownloadTask {
   id: string;
   kind?: 'install' | 'update' | 'content';
@@ -176,6 +179,18 @@ export interface DownloadTask {
   totalBytes?: number;
   transferRate?: string;
   coverUrl?: string; // Store box art for the queued product, for the queue list.
+  /** The backend's stage: preparing, reading the package, downloading and extracting, finalizing. */
+  stage?: DownloadStage;
+  bytesPerSecond?: number;
+  /** Download speed every 2 seconds for the last 3 minutes (DOWNLOAD_SPEED_SAMPLES), in bytes per second. */
+  speedHistory?: number[];
+  peakBytesPerSecond?: number;
+  /** Bytes downloaded per second of active (unpaused) downloading in this run. */
+  averageBytesPerSecond?: number;
+  /** Free space on the install drive, checked while downloading. */
+  diskFreeBytes?: number;
+  /** Parallel download streams this download started with. */
+  streams?: number;
   phase: string;
   log: string[];
   startedAt: string;

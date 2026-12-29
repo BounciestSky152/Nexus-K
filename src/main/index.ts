@@ -48,6 +48,7 @@ import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './dia
 import { BackendDiagnostics, setBackendDiagnostics } from './backend-diagnostics.js';
 import { queryGameUpdate } from './game-updates.js';
 import { DownloadProgress, PROGRESS_PREFIX } from './download-progress.js';
+import { DownloadStats } from './download-stats.js';
 import { DownloadCleanup } from './download-cleanup.js';
 import { InstallQueue, assertActivityCompatible, assertInstallDestination, canonicalInstallPath, installPathsOverlap } from './install-queue.js';
 import { GameDisplayBlocker } from './game-display.js';
@@ -751,6 +752,8 @@ async function runDownload(task: DownloadTask, binary: string, market: string, u
   if (controllable) args.push('--control-stdin');
   args.push(...downloadLimitArgs(store.settings.downloadLimitMiB, backend.current.capabilities));
   const progressTracker = new DownloadProgress();
+  const stats = new DownloadStats(task, scheduleSnapshot);
+  task.streams = store.settings.parallelDownloads;
   let lastLoggedPercent = -1;
   let pending: { paused: boolean; resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> } | undefined;
   if (shutdownStarted) throw Error('The launcher is closing.');
@@ -759,6 +762,7 @@ async function runDownload(task: DownloadTask, binary: string, market: string, u
       const progress = structured ? progressTracker.update(line) : undefined;
       if (progress) {
           Object.assign(task, progress);
+          stats.record();
           task.canPause = controllable && progress.canPause;
           if (pending) {
             task.controlPending = true;

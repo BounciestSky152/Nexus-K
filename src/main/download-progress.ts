@@ -31,6 +31,7 @@ export class DownloadProgress {
     return {
       progress, downloadedBytes: value.completedBytes, totalBytes: value.totalBytes ?? undefined,
       transferRate: value.paused || rate === 0 ? undefined : `${(rate / 1048576).toFixed(2)} MiB/s`,
+      bytesPerSecond: value.paused ? 0 : rate, stage: phase,
       phase: value.paused ? 'Paused' : phases[phase],
       status: value.paused ? 'paused' : 'running',
       canPause: value.canPause && phase === 'downloading', controlPending: false,

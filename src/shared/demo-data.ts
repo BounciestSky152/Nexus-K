@@ -25,9 +25,11 @@ export const demoGames: Game[] = [
 ];
 
 export const demoDownloads: AppSnapshot['downloads'] = [
-  { id: 'demo-download-1', kind: 'install', title: 'Age of Mythology: Retold', productId: '9NPKGVXPFRSX', destination: '/home/demo/Games/Xodus Nexus', status: 'running', progress: 42, downloadedBytes: 18_612_245_504, totalBytes: 44_258_432_000, transferRate: '86.4 MiB/s', phase: 'Streaming package', log: [], startedAt: new Date().toISOString() },
+  { id: 'demo-download-1', kind: 'install', title: 'Age of Mythology: Retold', productId: '9NPKGVXPFRSX', destination: '/home/demo/Games/Xodus Nexus', status: 'running', progress: 42, downloadedBytes: 18_612_245_504, totalBytes: 44_258_432_000, transferRate: '86.4 MiB/s', phase: 'Downloading and extracting game files', log: [], startedAt: new Date(Date.now() - 3_720_000).toISOString(),
+    stage: 'downloading', bytesPerSecond: 90_596_966, peakBytesPerSecond: 112_197_632, averageBytesPerSecond: 83_886_080, diskFreeBytes: 412_316_860_416, streams: 8,
+    speedHistory: Array.from({ length: 90 }, (_, index) => Math.round((80 + 14 * Math.sin(index / 6) + 6 * Math.sin(index / 1.7)) * 1_048_576)) },
   { id: 'demo-download-2', kind: 'install', title: 'Sea of Thieves', productId: '9P2N57MC619K', destination: '/home/demo/Games/Xodus Nexus', status: 'queued', progress: null, phase: 'Queued', log: [], startedAt: new Date().toISOString() },
-  { id: 'demo-download-3', kind: 'install', title: 'Grounded', productId: '9PJTHRNVH62H', destination: '/home/demo/Games/Xodus Nexus', status: 'complete', progress: 100, phase: 'Complete', log: [], startedAt: new Date().toISOString(), finishedAt: new Date().toISOString() },
+  { id: 'demo-download-3', kind: 'install', title: 'Grounded', productId: '9PJTHRNVH62H', destination: '/home/demo/Games/Xodus Nexus', status: 'complete', progress: 100, phase: 'Complete', log: [], startedAt: new Date(Date.now() - 9_000_000).toISOString(), totalBytes: 21_474_836_480, averageBytesPerSecond: 7_340_032, finishedAt: new Date().toISOString() },
 ];
 
 // Explicit sample entitlements, never inferred from or fetched for a real user.

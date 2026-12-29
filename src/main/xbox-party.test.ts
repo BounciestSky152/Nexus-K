@@ -66,6 +66,17 @@ it('waits for an in-flight create to identify its allocation before cancelling a
   const leaving=party.leave();release(JSON.stringify({schema:1,kind:'party',account:'account',operation:'create',result:doc()}));
   await leaving;await rejected;expect(operations).toEqual(['create','leave']);expect(party.current).toEqual({phase:'idle',members:[]});
 });
+it('says an expired invitation has expired when the backend checks it before joining',async()=>{
+ const chat=new Chat(),operations:string[]=[];
+ const read=async(_binary:string,_args:string[],input:string|undefined)=>{
+  const request=JSON.parse(input!);operations.push(request.operation);
+  const result=request.operation==='active'?{ids:[]}:request.operation==='accept-invite'?{inviteGone:true}:{success:true};
+  return JSON.stringify({schema:1,kind:'party',account:'account',operation:request.operation,result});
+ };
+ const party=new XboxParty(()=>({binary:'cli',account:'account'}),read,chat as any);
+ await expect(party.accept('offer','expired-handle')).rejects.toThrow('That party invitation has expired, or the party has ended.');
+ expect(operations).not.toContain('create');
+});
 it('accepts a genuine inbox party handle through the invite endpoint and never creates or sends an invitation',async()=>{
  const chat=new Chat(),requests:any[]=[];
  const read=async(_binary:string,_args:string[],input:string|undefined)=>{

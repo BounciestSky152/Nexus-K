@@ -84,7 +84,10 @@ export class XboxParty extends EventEmitter {
     try{
       const identity=await this.chat.connect();
       if(generation!==this.generation)throw Error('Party connection cancelled.');
-      let result=document(await this.rpc(inviteId?'accept-invite':partyId?'join':'create',{offer,partyId,inviteId,connectionId:identity.connectionId,serverNonce:identity.serverNonce}));
+      const reply=await this.rpc(inviteId?'accept-invite':partyId?'join':'create',{offer,partyId,inviteId,connectionId:identity.connectionId,serverNonce:identity.serverNonce});
+      // Backend 0.2.25 and newer check an invitation before joining and say when it has expired.
+      if(inviteId&&reply?.inviteGone===true)throw Error('That party invitation has expired, or the party has ended.');
+      let result=document(reply);
       if(!same(context,this.connection())||generation!==this.generation&&!this.leaving)throw Error('Party connection cancelled.');
       this.publish({phase:'connecting',id:result.id,selfXuid:identity.xuid,...details(result)});
       if(generation!==this.generation)throw Error('Party connection cancelled.');

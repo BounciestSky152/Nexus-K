@@ -3,6 +3,8 @@ export const transferStages = new Set([
   'transfer-headers-timeout', 'transfer-idle-timeout', 'transfer-request', 'transfer-read',
   'transfer-eof', 'transfer-http', 'transfer-range', 'transfer-encoding', 'transfer-size',
   'transfer-io', 'transfer-cancelled',
+  // Backend 0.2.25 and newer follow transfer-io with one of these when the disk is the cause.
+  'transfer-storage-full', 'transfer-quota', 'transfer-read-only', 'transfer-denied',
   'metadata-http', 'metadata-headers-timeout', 'metadata-request', 'metadata-encoding', 'metadata-invalid',
 ]);
 export function transferDiagnostic(line: string): { stage: string; status?: number } | undefined {
@@ -31,5 +33,9 @@ export function transferFailure(log: string[]): string | undefined {
     case 'metadata-encoding': case 'transfer-range': case 'transfer-encoding': case 'transfer-size': return `The server returned an invalid package byte range or encoding. Unsafe data was not accepted. ${resume}`;
     case 'metadata-invalid': return `The package metadata could not be read or is invalid. ${resume}`;
     case 'transfer-io': return `The download could not read or write its files or checkpoints. Check free space and folder permissions. ${resume}`;
+    case 'transfer-storage-full': return `The install drive is full. Free up some space. ${resume}`;
+    case 'transfer-quota': return `Your disk quota on the install drive is used up. Free up some space or raise the quota. ${resume}`;
+    case 'transfer-read-only': return `The install drive is read-only. Choose another library folder or make the drive writable. ${resume}`;
+    case 'transfer-denied': return `Nexus K is not allowed to write to the install folder. Check the folder's permissions. ${resume}`;
   }
 }

@@ -32,3 +32,11 @@ it('keeps the real failing cause when sibling transfers are cancelled and bounds
   expect(downloadFailure(['NEXUS_CONTENT_LICENSE_DIAGNOSTIC_V1 content-parsed 200',line('transfer-http',503),'raw secret signed url'],1)).toContain('HTTP 503');
   expect(downloadFailure([line('transfer-http',503),'raw secret signed url'],1)).not.toContain('secret');
 });
+it('names the disk problem when the backend refines a transfer-io failure', () => {
+  for (const [stage, text] of [['transfer-storage-full', 'drive is full'], ['transfer-quota', 'quota'], ['transfer-read-only', 'read-only'], ['transfer-denied', 'not allowed to write']]) {
+    const message = transferFailure([line('transfer-io'), line(stage)])!;
+    expect(message).toContain(text); expect(message).toContain('Partial files are kept');
+  }
+  // A refinement this launcher does not know leaves the general disk message.
+  expect(transferFailure([line('transfer-io'), line('transfer-disk-on-fire')])).toContain('Check free space');
+});

@@ -486,39 +486,66 @@ function useGameLaunchOptions(game: Game | undefined, data: AppSnapshot): GameLa
   return options;
 }
 
+/** A friendly line for the top of Home, by the local time of day. */
+export function homeGreeting(now = new Date()): string {
+  const hour = now.getHours();
+  return hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+}
+
 export function HomePage({ data, go, action, openProduct }: {
   data: AppSnapshot; go: (page: Page) => void; action: (fn: () => Promise<unknown>, success?: string) => void; openProduct?: (product: CatalogProduct) => void;
 }) {
   const recentInstalled = recentlyInstalledGames(data.games, data.downloads);
   const gamePass = useRecentGamePassShelf();
-  const featured = data.games[0];
+  // Jump back in: the most recent games; choosing one puts it in the hero.
+  const recent = data.games.slice(0, 6);
+  const [pick, setPick] = useState<string>();
+  const featured = recent.find((game) => game.id === pick) ?? recent[0];
   const active = data.downloads.find((task) => task.status === 'running' || task.status === 'paused');
   const canPlay = Boolean(featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
   const launchOptions = useGameLaunchOptions(featured, data);
   const spotlightArt = featured?.heroUrl ?? featured?.coverUrl;
+  const primary = useRef<HTMLButtonElement>(null);
+  const name = data.auth.stored ? data.auth.gamertag ?? data.auth.username : undefined;
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  // Focus (mouse, keyboard or controller) picks a game; clicking the picked game moves on to its Play button.
+  const choose = (game: Game, toPlay = false) => {
+    setPick(game.id);
+    if (toPlay) requestAnimationFrame(() => primary.current?.focus());
+  };
 
   return <main className="page home-page">
-    <section className={`spotlight ${spotlightArt ? 'has-art' : ''}`} style={spotlightArt ? { '--spotlight-art': `url(${spotlightArt})` } as React.CSSProperties : undefined}>
+    <header className="page-header home-header"><div><h1>{homeGreeting()}{name ? `, ${name}` : ''}</h1><p>{today}</p></div></header>
+
+    <section className={`spotlight home-hero ${spotlightArt ? 'has-art' : ''}`} style={spotlightArt ? { '--spotlight-art': `url(${spotlightArt})` } as React.CSSProperties : undefined}>
+      {spotlightArt ? <span className="home-hero-art" key={featured?.id} aria-hidden="true" /> : null}
       <div className="spotlight-copy">
-        <span className="overline">{featured ? 'CONTINUE PLAYING' : 'XODUS NEXUS K'}</span>
-        <h1>{featured?.title ?? 'Your PC games, brought together.'}</h1>
+        <span className="overline">{featured ? 'Jump back in' : 'Xodus Nexus K'}</span>
+        <h2 className="home-hero-title">{featured?.title ?? 'Your PC games, brought together.'}</h2>
         <p>{featured
           ? featured.installMessage ?? `${featured.publisher ?? 'Local Xbox PC installation'} · Ready in your library`
           : 'Import an existing Xodus installation or install a game you own using its Microsoft Store Product ID.'}</p>
         <div className="button-row">
           {featured && canPlay
-            ? <button className="primary" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
-            : <button className="primary" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
+            ? <button ref={primary} className="primary" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
+            : <button ref={primary} className="primary" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
           <button className="secondary" onClick={() => go('library')}><Library />View library</button>
         </div>
       </div>
       {featured ? <div className="spotlight-meta"><StatePill game={featured} />{launchOptions?.cloudSaves ? <span>Cloud saves</span> : null}<span>{featured.storeId ? `Store ID ${featured.storeId}` : 'Local import'}</span></div> : null}
+      {recent.length > 1 ? <div className="home-jump" role="group" aria-label="Recent games">
+        {recent.map((game) => <button key={game.id} className={`home-jump-tile${game.id === featured?.id ? ' selected' : ''}`} aria-pressed={game.id === featured?.id} title={game.title}
+          data-gamepad-key={`home-jump:${game.id}`} onFocus={() => choose(game)} onClick={() => choose(game, true)}>
+          <Cover game={game} /><span>{game.title}</span>
+        </button>)}
+      </div> : null}
     </section>
 
     <SectionTitle title="Recently installed" action="See all" onClick={() => go('library')} />
-    {recentInstalled.length > 0 ? <div className="poster-row">
-      {recentInstalled.slice(0, 6).map((game) => <button className="poster-card" key={game.id} onClick={() => go('library')}>
-        <Cover game={game} /><GameTitle title={game.title} /><span>{game.publisher ?? (game.storeId ? 'Microsoft Store installation' : 'Local installation')}</span>
+    {recentInstalled.length > 0 ? <div className="home-installed">
+      {recentInstalled.slice(0, 4).map((game) => <button className="home-installed-card" key={game.id} data-gamepad-key={`home-installed:${game.id}`} onClick={() => go('library')}>
+        <Cover game={game} variant="hero" />
+        <span className="home-installed-copy"><GameTitle title={game.title} /><small>{game.publisher ?? (game.storeId ? 'Microsoft Store installation' : 'Local installation')}</small></span>
       </button>)}
     </div> : data.games.length > 0 ? <div className="empty-strip"><Gamepad2 /><div><strong>No completed installations yet.</strong><span>Games appear here when an installation finishes.</span></div></div>
       : <div className="empty-strip"><Gamepad2 /><div><strong>No games imported</strong><span>Your library is built only from real local manifests.</span></div><button className="secondary" onClick={() => go('library')}>Import folder</button></div>}
@@ -1071,7 +1098,6 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
     <div className="account-games-results">
     {!available ? <p>{data.auth.stored !== true ? 'Sign in to load your account games. Installed games remain available.' : !data.backend.capabilities.library ? 'Update the Xodus backend to load account licenses.' : 'Wait for sign-in to finish.'}</p> : null}
       {error ? <div className="alert amber"><CircleAlert /><span>{error}</span><BackendLogButton toast={toast} /></div> : null}
-      {visible?.skippedEntitlements ? <div className="alert amber"><CircleAlert /><span>Some license records could not be verified and were omitted. This list may be incomplete.</span><BackendLogButton toast={toast} /></div> : null}
       <div className="catalog-grid" data-gamepad-grid>{rows.map(row => {
         if (row.game) {
           const game = row.game;

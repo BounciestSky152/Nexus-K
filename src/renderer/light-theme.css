@@ -46,9 +46,9 @@
 :root[data-theme="light"] .section-title button { color: #303236; }
 :root[data-theme="light"] .section-title button:hover { color: #000000; }
 :root[data-theme="light"] .empty-strip > svg { color: #50555a; }
-:root[data-theme="light"] .quick-grid > button > svg:first-child { color: #1f1f22; }
+:root[data-theme="light"] .quick-grid > button > svg:first-child { color: var(--accent-text); }
 :root[data-theme="light"] .quick-grid > button > svg:last-child { color: #62676e; }
-:root[data-theme="light"] .support-bar { border-left: 3px solid #cc9b33; background: #ededee; }
+:root[data-theme="light"] .support-bar { background: #ededee; }
 :root[data-theme="light"] .support-bar > svg { color: #a87d1a; }
 :root[data-theme="light"] .catalog-source { color: #32363b; }
 :root[data-theme="light"] .catalog-selection { background: #e9eaed; }

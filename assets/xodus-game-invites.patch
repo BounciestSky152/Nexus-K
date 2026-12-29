@@ -1,5 +1,5 @@
 diff --git a/crates/xodus-cli/src/commands/native_social_party.rs b/crates/xodus-cli/src/commands/native_social_party.rs
-index 560c348..897e8d4 100644
+index 6b93d25..119bc1f 100644
 --- a/crates/xodus-cli/src/commands/native_social_party.rs
 +++ b/crates/xodus-cli/src/commands/native_social_party.rs
 @@ -17,6 +17,25 @@ fn id(value:&Value)->Result<&str,&'static str>{
@@ -42,16 +42,16 @@ index 560c348..897e8d4 100644
          _=>return Err("party-operation"),
      }
      Ok(op)
-@@ -87,7 +113,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
-     let(client,authorization,account,self_xuid)=xbox_session_identity(tokens).await?;
+@@ -119,7 +145,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
      if input["account"]!=account{return Err("account-changed");}
      let self_xuid=self_xuid.filter(|s|super::native_social::xuid(s)).ok_or("xsts-user-id")?;
+     if input.get("expectedPlayer").is_some_and(|player|player!=&self_xuid) {return Err("account-changed");}
 -    let session=if matches!(operation,"active"|"create"|"voice-policy"|"accept-invite"){""}else{id(&input["partyId"])?};
 +    let session=if matches!(operation,"active"|"create"|"voice-policy"|"accept-invite"|"game-activity"|"game-invite"){""}else{id(&input["partyId"])?};
-     let region=if matches!(operation,"create"|"join"|"accept-invite"){Some(relay_region(tokens,&account).await?)}else{None};
-     let connection=||json!({"isBroadcasting":false,"allowedInBroadcast":false,"textToSpeechEnabled":false,
-         "chat":{"connectionId":input["connectionId"],"serverNonce":input["serverNonce"]},
-@@ -110,14 +136,17 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+     let root="https://party.xboxlive.com";
+     let expected_party=if operation=="accept-invite" {
+         let handle=id(&input["inviteId"])?;
+@@ -167,14 +193,17 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
          "invite"=>client.post(format!("{root}/parties/{session}/invite")).json(&json!({"inviteeXuids":[input["xuid"]]})),
          "kick"=>client.post(format!("{root}/parties/{session}/kick")).json(&json!({"kickXuids":[input["xuid"]]})),
          "set-joinability"=>client.put(format!("{root}/parties/{session}/joinability")).json(&json!({"joinability":input["joinability"]})),
@@ -69,9 +69,9 @@ index 560c348..897e8d4 100644
 +    let request=if operation.starts_with("game-"){request}else{request.header("X-WebRTCRelay-Alias","PartyWebRTC")};
 +    let response=request.send().await.map_err(|_|"party-request")?;
      let status=response.status().as_u16();
-     if status==401{super::profile::invalidate_social_session(tokens);}
-     if !(200..=299).contains(&status){
-@@ -151,7 +180,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+     if live_gone(&input,status,response.url().as_str(),session) {
+         tokens.validate_user_token_snapshot(&snapshot).map_err(|_|"account-changed")?;
+@@ -213,7 +242,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
      match status{
          200..=299=>(),401|403=>return Err("party-permission-denied"),429=>return Err("party-rate-limited"),_=>return Err("party-http-status"),
      }
@@ -80,18 +80,18 @@ index 560c348..897e8d4 100644
          let bytes=bounded(response,1024*1024).await?;
          let value:Value=serde_json::from_slice(&bytes).map_err(|_|"party-json")?;
          match operation{
-@@ -160,6 +189,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
-                 let sessions:Result<Vec<_>,_>=rows.iter().map(|v|id(&v["id"]).map(str::to_owned)).collect();json!({"ids":sessions?})
+@@ -223,6 +252,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
              },
              "voice-policy"=>json!({"isAllowed":value["isAllowed"].as_bool().ok_or("voice-policy-shape")?}),
+             "accept-invite"=>accepted_party(&value,&self_xuid,expected_party.as_deref().ok_or("party-preview-missing")?)?,
 +            "game-activity"=>activities(&value)?,
              // The service answers with the updated party; the change stands even if that shape moves.
              "set-joinability"|"kick"=>document(&value,&self_xuid).unwrap_or_else(|_|json!({"success":true})),
              _=>document(&value,&self_xuid)?,
-@@ -171,6 +201,29 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
- 
- #[cfg(test)]mod tests{
-     use super::*;
+@@ -257,6 +287,29 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+         assert!(accepted_party(&accepted,"42","other").is_err());
+         assert_eq!(accepted_party(&accepted,"42","first").unwrap()["members"][1]["xuid"],"42");
+     }
 +    #[test]
 +    fn game_activity_keeps_title_and_join_rules_but_never_the_connection_string(){
 +        let value=json!({"userActivities":[{"xuid":"2535400000000001","activities":[

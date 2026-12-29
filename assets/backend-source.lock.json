@@ -1,28 +1,28 @@
 {
   "schema": 1,
-  "version": "0.2.24",
+  "version": "0.2.25",
   "repository": "https://github.com/domsvoboda/nexus-backend.git",
-  "commit": "3ad012c8fce16fc3941c8942af362b34b87a1de9",
+  "commit": "87f8d119a72853e174897046125fb96214534157",
   "rust": "1.99.0",
   "cargoLockSha256": "3fc5e41f87b0c076bde4dd5562e9b655ab039792e0f532983834cdff62b9c14a",
-  "patchId": "nexus-v0.2.24-k1",
+  "patchId": "nexus-v0.2.25-k1",
   "compatibility": "linux-run-v25",
   "patches": [
     {
       "file": "xodus-party-joinability.patch",
-      "sha256": "ba952fc53fdd87ca3f6ab25cfa48c43b234e07439c1dad4ea59e8f429e9c49c5"
+      "sha256": "c3bf8b5105d065a438346103874393c89a344c8251b7271b932c22620c8e1bdd"
     },
     {
       "file": "xodus-party-kick.patch",
-      "sha256": "2dadd9ab02ee12424af4ee688725660bcb48f7c08761e7d60b799beaad8fc169"
+      "sha256": "a7b0a42600604e1fbd6db92f9e92483ddde7e2dacc888ea03e75740d65a5fe4b"
     },
     {
       "file": "xodus-message-photos.patch",
-      "sha256": "ac419403f5287b19a7a8f24a8dc746b921988df2c66cb0eff123dc51664d984f"
+      "sha256": "4332abd36e004f246ffe71a2b19988ce76d1c85bb83c4b244b55d8c74dc1bba0"
     },
     {
       "file": "xodus-game-invites.patch",
-      "sha256": "149fed84c36411098778ca2ccbd2315c6fb604ddd6013c30f854cc4e8a120d3f"
+      "sha256": "61c6d20e7f7ed558bcb7577df67120b424f22439d0a3ca51921edb36a2bbe7f5"
     }
   ]
 }

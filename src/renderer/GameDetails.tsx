@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Clock3, Gamepad2, Images, LoaderCircle, MoreHorizontal, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, Gamepad2, Images, LoaderCircle, MoreHorizontal, RefreshCw, Tag, X } from 'lucide-react';
 import type { AppSnapshot, Game, GameActivity, GameStoreDetails } from '../shared/types';
 import './game-details.css';
 import { Achievements } from './Achievements';
 import { viewportZoom } from './handheld';
+import { GameArt } from './GameArt';
 
 export function formatMinutes(minutes?: number): string {
   if (minutes === undefined || !Number.isFinite(minutes) || minutes < 0) return 'Unavailable';
@@ -89,6 +90,9 @@ export function GameDetailsContent({ game, back, play, manage, notices, technica
   const description = details?.description ?? '';
   const shortDescription = description.split(/\r?\n\s*\r?\n/)[0];
   const release = details?.releaseDate && Number.isFinite(Date.parse(details.releaseDate)) ? new Date(details.releaseDate).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : undefined;
+  const year = details?.releaseDate && Number.isFinite(Date.parse(details.releaseDate)) ? new Date(details.releaseDate).getFullYear() : undefined;
+  const publisher = details?.publisher ?? game.publisher;
+  const heroArt = [details?.heroUrl ?? game.heroUrl, game.coverUrl];
   const lastPlayed = activity?.lastPlayed && Number.isFinite(Date.parse(activity.lastPlayed)) ? new Date(activity.lastPlayed).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Unavailable';
   useEffect(() => {
     if (!manageOpen) return;
@@ -123,16 +127,27 @@ export function GameDetailsContent({ game, back, play, manage, notices, technica
   return <section className="game-details-page" data-gamepad-detail={game.id}>
     <div className="gd-back-row"><button className="gd-back" data-gamepad-detail-back onClick={back}><ArrowLeft />Back to library<span className="gd-back-hint" aria-hidden="true">B</span></button></div>
     <section className="gd-hero">
-      <Artwork className="gd-hero-art" src={details?.heroUrl ?? game.heroUrl ?? game.coverUrl} alt="" />
-      <div className="gd-hero-shade" />
-      <div className="gd-hero-copy"><span className={`gd-ready ${game.installState}`}><Check />{game.installState === 'ready' ? 'Installed' : game.installState === 'incomplete' ? 'Incomplete' : 'Imported'}</span><h1>{game.title}</h1><p>{details?.publisher ?? game.publisher ?? 'Publisher not provided'}</p><div className="gd-tags">{details?.categories.map(category => <span key={category}>{category}</span>)}</div></div>
+      <div className="gd-hero-glow" aria-hidden="true"><GameArt sources={heroArt} title={game.title} kind="wide" label={false} /></div>
+      <div className="gd-hero-art" aria-hidden="true"><GameArt sources={heroArt} title={game.title} kind="wide" label={false} /></div>
+      <div className="gd-poster" aria-hidden="true"><GameArt sources={[game.coverUrl, game.coverDataUrl]} title={game.title} kind="poster" /></div>
+      <div className="gd-hero-copy">
+        <span className={`gd-ready ${game.installState}`}>{game.installState === 'ready' ? <Check /> : <CircleAlert />}{game.installState === 'ready' ? 'Installed' : game.installState === 'incomplete' ? 'Incomplete' : 'Imported'}</span>
+        <h1>{game.title}</h1>
+        <p className="gd-byline">{publisher ?? 'Publisher not provided'}{year ? ` · ${year}` : ''}</p>
+        {details?.categories.length ? <div className="gd-tags">{details.categories.map(category => <span key={category}>{category}</span>)}</div> : null}
+        <section className="gd-play-row" data-gamepad-action-row aria-label="Game actions">
+          <div className="button-row gd-play-controls">{play}</div>
+          <details ref={manageRef} className="gd-actions" data-game-menu={manageOpen ? '' : undefined} onToggle={event => setManageOpen(event.currentTarget.open)}><summary aria-label="More game actions"><MoreHorizontal /><span>Manage</span></summary><div role="menu" aria-label="Manage game" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) closeManage(); }}>{manage}</div></details>
+        </section>
+      </div>
     </section>
     <div className="gd-page-content">
-      <section className="gd-play-row" data-gamepad-action-row aria-label="Game actions and activity">
-        <div className="button-row gd-play-controls">{play}</div>
+      <section className="gd-stats" aria-label="Xbox activity">
         <div className="gd-stat"><Clock3 /><div><span>Xbox time played <button className="gd-refresh" aria-label="Refresh Xbox activity" disabled={activityLoading} onClick={refresh}>{activityLoading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button></span><strong>{activityLoading && !activity ? 'Loading…' : formatMinutes(activity?.minutesPlayed)}</strong><small>{activityLoading ? 'Reading Xbox activity…' : activityNote(activity)}</small></div></div>
-        <div className="gd-stat gd-last-played"><div><span>Last played</span><strong>{activityLoading && !activity ? 'Loading…' : lastPlayed}</strong></div></div>
-        <details ref={manageRef} className="gd-actions" data-game-menu={manageOpen ? '' : undefined} onToggle={event => setManageOpen(event.currentTarget.open)}><summary aria-label="More game actions"><MoreHorizontal /><span>Manage</span></summary><div role="menu" aria-label="Manage game" onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) closeManage(); }}>{manage}</div></details>
+        <div className="gd-stat gd-last-played"><CalendarClock /><div><span>Last played</span><strong>{activityLoading && !activity ? 'Loading…' : lastPlayed}</strong><small>{activity?.lastPlayed ? 'From Xbox' : 'Shows after you play while signed in'}</small></div></div>
+        {game.installedVersion
+          ? <div className="gd-stat"><Tag /><div><span>Version</span><strong>{game.installedVersion}</strong><small>{game.storeId ? `Store ID ${game.storeId}` : 'Local import'}</small></div></div>
+          : <div className="gd-stat"><Tag /><div><span>{game.storeId ? 'Store ID' : 'Source'}</span><strong>{game.storeId ?? 'Local import'}</strong><small>{game.storeId ? 'Microsoft Store' : 'Not from the Microsoft Store'}</small></div></div>}
       </section>
       {notices}
       {achievements}

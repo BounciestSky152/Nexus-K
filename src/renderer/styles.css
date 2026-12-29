@@ -176,43 +176,75 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .page-header p { margin: 0; color: var(--muted); font-size: 12px; }
 .overline { color: #c7c9cc; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
 
-/* Home: a Jump back in hero whose art follows the chosen recent game, then wide cards for new installs. */
-.home-header h1 { letter-spacing: -.03em; }
-.spotlight { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-rows: 1fr auto; min-height: 400px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: radial-gradient(120% 140% at 88% 6%, rgba(var(--accent-rgb), .3), transparent 55%), linear-gradient(135deg, #22262c, #121417 70%); color: #f5f6f7; }
-.home-hero-art { position: absolute; inset: 0; z-index: -2; background-image: var(--spotlight-art); background-size: cover; background-position: 70% 30%; animation: home-art-in .15s ease-out; }
-@keyframes home-art-in { from { opacity: 0; } to { opacity: 1; } }
-.spotlight::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(13,14,17,.94) 0%, rgba(13,14,17,.7) 42%, rgba(13,14,17,.1) 80%), linear-gradient(0deg, rgba(13,14,17,.92) 0%, rgba(13,14,17,.3) 36%, transparent 62%); }
-.spotlight:not(.has-art)::after { background: linear-gradient(0deg, rgba(13,14,17,.5), transparent 55%); }
-.spotlight-copy { align-self: end; max-width: 640px; padding: 34px 38px 20px; }
-.spotlight .overline { display: inline-flex; align-items: center; gap: 8px; color: var(--green-hover); text-transform: uppercase; }
-.spotlight .overline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(var(--accent-rgb), .8); }
-.home-hero-title { margin: 10px 0 10px; font-size: clamp(32px, 4.2vw, 54px); line-height: 1.02; letter-spacing: -.035em; font-weight: 700; }
-.spotlight p { max-width: 560px; margin: 0 0 20px; color: #d6d8db; font-size: 14px; line-height: 1.5; }
-.spotlight-meta { position: absolute; top: 18px; right: 20px; display: flex; align-items: center; gap: 8px; color: #e3e5e8; font-size: 10px; }
-.spotlight-meta > span { padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.45); }
-/* The hero is dark in both themes, so its state badge uses the colours that read on dark art. */
-:root .spotlight .spotlight-meta .state-pill { color: var(--green-hover); background: rgba(0,0,0,.45); }
-:root .spotlight .spotlight-meta .state-pill:is(.incomplete, .offline) { color: #e1b653; }
-:root .spotlight .spotlight-meta .state-pill.imported { color: #d0d4d8; }
-.home-jump { display: flex; gap: 14px; min-width: 0; padding: 6px 38px 24px; overflow: hidden; }
-.home-jump-tile { flex: 0 1 104px; min-width: 64px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-.home-jump-tile:focus-visible { outline: none; }
-.home-jump-tile :is(.game-cover, .cover-placeholder) { width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 10px; outline: 2px solid transparent; outline-offset: 2px; box-shadow: 0 8px 22px rgba(0,0,0,.35); transition: transform .08s ease, outline-color .08s ease; }
-.home-jump-tile .game-cover { display: block; }
-.home-jump-tile:hover :is(.game-cover, .cover-placeholder) { transform: translateY(-3px); }
-.home-jump-tile.selected :is(.game-cover, .cover-placeholder) { outline-color: var(--green); transform: translateY(-3px); }
-.home-jump-tile:focus-visible :is(.game-cover, .cover-placeholder) { outline-color: #fff; }
-.home-jump-tile > span { display: block; margin-top: 9px; color: #eceef0; font-size: 11px; font-weight: 600; opacity: .68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-jump-tile.selected > span { opacity: 1; }
-.home-installed { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.home-installed-card { position: relative; isolation: isolate; min-width: 0; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #2a2e34; color: #fff; text-align: left; cursor: pointer; }
-.home-installed-card :is(.game-cover, .cover-placeholder) { position: absolute; inset: 0; z-index: -2; height: 100%; transition: transform .1s ease; }
-.home-installed-card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(10,11,13,.88), rgba(10,11,13,.08) 62%); }
-.home-installed-card:hover :is(.game-cover, .cover-placeholder) { transform: scale(1.04); }
-.home-installed-card:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.home-installed-copy { position: absolute; left: 14px; right: 14px; bottom: 12px; display: grid; gap: 2px; }
-.home-installed-copy strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-installed-copy small { color: rgba(255,255,255,.72); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Home: a greeting, a stage whose art follows the chosen recent game, glance cards and one-row shelves. */
+.hm-greeting { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 18px; }
+.hm-greeting h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.03em; }
+.hm-greeting span { color: var(--muted); font-size: 13px; }
+.hm-stage { position: relative; isolation: isolate; min-height: 430px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px; padding: 40px 34px 30px; border-radius: 16px; color: #f5f6f7; }
+.hm-stage-glow { position: absolute; inset: 24px 5% -22px; z-index: -3; filter: blur(46px) saturate(1.4); opacity: .45; pointer-events: none; }
+.hm-stage-art { position: absolute; inset: 0; z-index: -2; overflow: hidden; border-radius: inherit; background: #15181c; box-shadow: 0 18px 46px rgba(0,0,0,.32), inset 0 0 0 1px rgba(255,255,255,.07); }
+.hm-stage-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9,11,14,.94) 0%, rgba(9,11,14,.8) 30%, rgba(9,11,14,.25) 64%, rgba(9,11,14,.06) 100%), linear-gradient(0deg, rgba(9,11,14,.8) 0%, transparent 48%); }
+:is(.hm-stage-glow, .hm-stage-art) > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; }
+.hm-stage-art > * { animation: hm-art-in .3s ease both; }
+@keyframes hm-art-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+.hm-stage-copy { min-width: 0; max-width: 600px; display: grid; justify-items: start; gap: 10px; }
+:root .home-page .hm-stage .overline { display: inline-flex; align-items: center; gap: 8px; color: var(--green-hover); text-transform: uppercase; }
+.hm-stage .overline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(var(--accent-rgb), .8); }
+.hm-title { margin: 0; font-size: clamp(32px, 3.6vw, 54px); line-height: 1.04; letter-spacing: -.035em; font-weight: 750; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 2px 24px rgba(0,0,0,.35); }
+.hm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hm-meta > span:not(.state-pill) { padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.13); color: #eef0f2; font-size: 11px; font-weight: 600; backdrop-filter: blur(8px); }
+/* The stage is dark in both themes, so its state badge uses the colours that read on dark art. */
+:root .hm-stage .state-pill { padding: 5px 10px; border-radius: 999px; font-size: 10px; color: var(--green-hover); background: rgba(0,0,0,.45); }
+:root .hm-stage .state-pill:is(.incomplete, .offline) { color: #e1b653; }
+:root .hm-stage .state-pill.imported { color: #d0d4d8; }
+.hm-note { margin: 2px 0 8px; max-width: 520px; color: rgba(240,242,245,.8); font-size: 14px; line-height: 1.5; }
+.hm-stage button.hm-play { min-height: 48px; padding: 0 30px; font-size: 15px; }
+:root .hm-stage button.secondary.hm-glass:not(:disabled) { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); color: #fff; backdrop-filter: blur(10px); }
+:root .hm-stage button.secondary.hm-glass:hover:not(:disabled) { background: rgba(255,255,255,.24); }
+.hm-jump { display: flex; gap: 10px; padding: 8px; border-radius: 16px; background: rgba(8,10,13,.45); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(14px); }
+.hm-jump-tile { width: 68px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 11px; overflow: hidden; background: #24282e; cursor: pointer; opacity: .6; outline: 2px solid transparent; outline-offset: 2px; transition: opacity .08s, transform .08s, outline-color .08s; }
+.hm-jump-tile > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-jump-tile:hover { opacity: .92; transform: translateY(-2px); }
+.hm-jump-tile.selected { opacity: 1; outline-color: var(--green); }
+.hm-jump-tile:focus-visible { opacity: 1; outline-color: #fff; }
+.hm-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 28px 0 4px; }
+.hm-glance-card { position: relative; overflow: hidden; min-width: 0; display: grid; grid-template-columns: 46px minmax(0, 1fr) 16px; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; transition: background .08s, border-color .08s, transform .08s; }
+.hm-glance-card:hover { background: var(--surface-hover); border-color: rgba(var(--accent-rgb), .45); transform: translateY(-1px); }
+.hm-glance-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.hm-glance-icon { width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: rgba(var(--accent-rgb), .15); color: var(--accent-text, var(--green)); }
+.hm-glance-icon svg { width: 21px; height: 21px; }
+.hm-glance-icon img { width: 100%; height: 100%; object-fit: cover; }
+.hm-glance-copy { min-width: 0; display: grid; gap: 2px; }
+.hm-glance-copy small { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.hm-glance-copy strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-glance-copy em { color: var(--muted); font-size: 11px; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.hm-glance-go { width: 16px; height: 16px; color: var(--muted); }
+.hm-glance-card.queue .hm-glance-copy small { color: var(--accent-text, var(--green)); }
+.hm-glance-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; margin: 0; background: rgba(255,255,255,.06); }
+.hm-shelf { gap: 15px; }
+.hm-card { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; display: grid; gap: 3px; }
+.hm-card-art { position: relative; display: block; aspect-ratio: 1; margin-bottom: 7px; border-radius: 10px; overflow: hidden; background: #24282e; outline: 2px solid transparent; outline-offset: 2px; transition: transform .08s, outline-color .08s; }
+.hm-card-art > :first-child { width: 100%; height: 100%; object-fit: cover; display: block; }
+:root .hm-card-art .state-pill { position: absolute; left: 8px; top: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
+.hm-card:hover .hm-card-art { transform: translateY(-3px); }
+.hm-card:focus-visible { outline: none; }
+.hm-card:focus-visible .hm-card-art { outline-color: var(--green); }
+.hm-card strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-card small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-gamepass .poster-card :is(.game-cover, .cover-placeholder) { border-radius: 10px; }
+.home-gamepass .catalog-empty { min-height: 0; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 14px 16px; border-radius: 14px; text-align: left; }
+.home-gamepass .catalog-empty > svg { flex: none; width: 20px; height: 20px; }
+.home-gamepass .catalog-empty h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
+.home-gamepass .catalog-empty button.secondary { flex: none; margin: 0; }
+.hm-footnote { display: flex; align-items: center; gap: 8px; margin: 32px 0 0; color: var(--muted); font-size: 11px; }
+.hm-footnote svg { flex: none; width: 15px; height: 15px; }
+:root[data-theme="light"] .hm-card-art, :root[data-theme="light"] .hm-jump-tile { background: #d7dade; }
+:root[data-theme="light"] .hm-glance-bar { background: rgba(15,23,42,.08); }
+@media (max-width: 1100px) { .hm-stage { grid-template-columns: minmax(0, 1fr); } .hm-jump { justify-self: start; } }
+/* Generated artwork for games without Store art: a colour wash taken from the title. */
+.art-fallback { position: relative; display: block; overflow: hidden; container-type: inline-size; background: radial-gradient(120% 90% at 18% 12%, hsl(var(--art-hue) 70% 56% / .75), transparent 58%), radial-gradient(90% 90% at 92% 96%, hsl(calc(var(--art-hue) + 48) 72% 48% / .62), transparent 62%), linear-gradient(140deg, hsl(var(--art-hue) 42% 24%), hsl(calc(var(--art-hue) + 28) 38% 11%)); }
+.art-fallback::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px); }
+.art-fallback-title { position: absolute; left: 9%; right: 9%; bottom: 8%; z-index: 1; color: #fff; font-size: clamp(9px, 12.5cqi, 44px); font-weight: 800; line-height: 1.04; letter-spacing: -.02em; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 2px 12px rgba(0,0,0,.35); }
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 button.primary, button.secondary { min-height: 39px; border-radius: 999px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; font-size: 12px; font-weight: 650; cursor: pointer; }
 button.primary { background: var(--accent-strong); color: var(--on-accent); }
@@ -243,20 +275,6 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .empty-strip > div { display: grid; gap: 4px; }
 .empty-strip strong { font-size: 12px; }
 .empty-strip span { color: var(--muted); font-size: 10px; }
-.quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.quick-grid > button { min-width: 0; min-height: 76px; padding: 14px 16px; border: 0; border-radius: 10px; background: var(--surface); display: grid; grid-template-columns: 40px minmax(0,1fr) 18px; align-items: center; gap: 14px; text-align: left; cursor: pointer; transition: background .08s ease; }
-.quick-grid > button:hover { background: var(--surface-hover); }
-.quick-grid > button > svg:first-child { box-sizing: border-box; width: 40px; height: 40px; padding: 10px; border-radius: 50%; background: rgba(var(--accent-rgb), .16); color: var(--accent-text, var(--green)); }
-.quick-grid > button > svg:last-child { width: 16px; color: #858b92; }
-.quick-grid span { min-width: 0; display: grid; gap: 4px; }
-.quick-grid strong, .quick-grid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.quick-grid strong { font-size: 13px; }
-.quick-grid small { color: var(--muted); font-size: 10px; }
-.support-bar { margin-top: 24px; padding: 14px 16px; border: 0; border-radius: 10px; background: var(--surface); display: grid; grid-template-columns: 22px 1fr; align-items: start; gap: 12px; }
-.support-bar > svg { width: 18px; color: #e0b552; }
-.support-bar div { display: grid; gap: 4px; }
-.support-bar strong { font-size: 11px; }
-.support-bar span { color: var(--muted); font-size: 10px; line-height: 1.5; }
 
 .catalog-source { display: flex; align-items: center; gap: 8px; color: #bec2c7; font-size: 10px; }
 
@@ -739,14 +757,9 @@ button.primary, button.secondary { border-radius: 999px; min-height: 40px; font-
   .catalog-selection { align-items: stretch; }
   .catalog-install-box { margin-top: 0; }
   .install-form { border-left: 0; border-top: 1px solid var(--line); }
-  .quick-grid { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid label { grid-column: auto !important; }
   .meta-grid { grid-template-columns: 1fr; }
-  .spotlight-copy { padding: 30px 30px 18px; }
-  .home-jump { padding: 6px 30px 22px; }
-  .home-installed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .spotlight-meta { display: none; }
 }
 
 @media (max-width: 1280px) {
@@ -805,9 +818,9 @@ button.primary, button.secondary { border-radius: 999px; min-height: 40px; font-
 .nav-item:hover svg, .nav-item.active svg { color: #fff; transform: scale(1.08); }
 .nav-item.active::before { background: var(--green); box-shadow: 0 0 10px var(--green); animation: nav-indicator .11s ease-out; }
 @keyframes nav-indicator { from { transform: scaleY(.2); opacity: 0; } to { transform: none; opacity: 1; } }
-button.primary, button.secondary, .quick-grid > button, .featured-tile { transition: background .08s ease, border-color .08s ease, transform .06s ease, box-shadow .08s ease; }
+button.primary, button.secondary, .featured-tile { transition: background .08s ease, border-color .08s ease, transform .06s ease, box-shadow .08s ease; }
 button.primary:hover:not(:disabled) { box-shadow: 0 0 16px rgba(var(--accent-rgb), .45); }
-button.primary:active:not(:disabled), button.secondary:active:not(:disabled), .quick-grid > button:active { transform: scale(.97); }
+button.primary:active:not(:disabled), button.secondary:active:not(:disabled) { transform: scale(.97); }
 .status-dot:not(.amber):not(.red) { animation: status-pulse 2.4s ease-in-out infinite; }
 @keyframes status-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), .55); } 50% { box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0); } }
 
@@ -922,7 +935,6 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled), .q
 .shelf-warning span { flex: 1; }
 .shelf-warning button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #8b7b48; border-radius: 999px; background: transparent; color: inherit; padding: 3px 8px; cursor: pointer; font-size: 10px; }
 .shelf-warning button svg { width: 12px; }
-.home-gamepass .catalog-empty button.secondary { margin-top: 14px; }
 
 /* Sign-in options in Settings > Account reuse the keyring row and pill styles. */
 .account-options { display: grid; gap: 12px; margin-top: 18px; }

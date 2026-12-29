@@ -46,10 +46,6 @@
 :root[data-theme="light"] .section-title button { color: #303236; }
 :root[data-theme="light"] .section-title button:hover { color: #000000; }
 :root[data-theme="light"] .empty-strip > svg { color: #50555a; }
-:root[data-theme="light"] .quick-grid > button > svg:first-child { color: var(--accent-text); }
-:root[data-theme="light"] .quick-grid > button > svg:last-child { color: #62676e; }
-:root[data-theme="light"] .support-bar { background: #ededee; }
-:root[data-theme="light"] .support-bar > svg { color: #a87d1a; }
 :root[data-theme="light"] .catalog-source { color: #32363b; }
 :root[data-theme="light"] .catalog-selection { background: #e9eaed; }
 :root[data-theme="light"] .catalog-selection::after { background: linear-gradient(90deg, rgba(255, 255, 255, 0.932) 0%, rgba(255, 255, 255, 0.815) 55%, rgba(255, 255, 255, 0.563)), linear-gradient(0deg, rgba(255, 255, 255, 0.914), transparent 90%); }
@@ -187,8 +183,6 @@
 :root[data-theme="light"] .gd-back-hint { border: 1px solid #525a64; color: #22272c; }
 :root[data-theme="light"] .gd-ready { color: #509032; }
 :root[data-theme="light"] .gd-tags span { background: rgba(20, 24, 31, 0.071); border: 1px solid rgba(20, 24, 31, 0.124); color: #1a1e21; }
-:root[data-theme="light"] .gd-stat > svg { color: #505a62; }
-:root[data-theme="light"] .gd-stat small { color: #827040; }
 :root[data-theme="light"] .gd-actions > summary { background: #f1f2f4; border: 1px solid #bbc2c9; }
 :root[data-theme="light"] .gd-actions > div { background: #f2f3f5; border: 1px solid #b5bcc3; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14); }
 :root[data-theme="light"] .gd-actions button.danger { color: #c20000; }

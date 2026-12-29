@@ -17,7 +17,6 @@
 :root[data-background]:not([data-theme="light"]) .queue-summary.active { background: color-mix(in srgb, #303d30 calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-background]:not([data-theme="light"]) button.secondary { background: color-mix(in srgb, #32363b calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-background]:not([data-theme="light"]) button.secondary:hover:not(:disabled) { background: color-mix(in srgb, #3b4046 calc(var(--panel-opacity, 1) * 100%), transparent); }
-:root[data-background]:not([data-theme="light"]) .support-bar { background: color-mix(in srgb, #26272a calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-background]:not([data-theme="light"]) .catalog-selection { background: color-mix(in srgb, #202327 calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-background]:not([data-theme="light"]) .catalog-install-box input { background: color-mix(in srgb, #141618 calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-background]:not([data-theme="light"]) .library-filters select, :root[data-background]:not([data-theme="light"]) .library-filters input, :root[data-background]:not([data-theme="light"]) .catalog-sort select { background: color-mix(in srgb, #292e35 calc(var(--panel-opacity, 1) * 100%), transparent); }
@@ -76,7 +75,6 @@
 :root[data-theme="light"][data-background] .queue-summary.active { background: color-mix(in srgb, #d1dbd1 calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-theme="light"][data-background] button.secondary { background: color-mix(in srgb, #f5f6f7 calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-theme="light"][data-background] button.secondary:hover:not(:disabled) { background: color-mix(in srgb, #cbced3 calc(var(--panel-opacity, 1) * 100%), transparent); }
-:root[data-theme="light"][data-background] .support-bar { background: color-mix(in srgb, #ededee calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-theme="light"][data-background] .catalog-selection { background: color-mix(in srgb, #e9eaed calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-theme="light"][data-background] .catalog-install-box input { background: color-mix(in srgb, #e0e3e5 calc(var(--panel-opacity, 1) * 100%), transparent); }
 :root[data-theme="light"][data-background] .library-filters select, :root[data-theme="light"][data-background] .library-filters input, :root[data-theme="light"][data-background] .catalog-sort select { background: color-mix(in srgb, #f0f1f3 calc(var(--panel-opacity, 1) * 100%), transparent); }

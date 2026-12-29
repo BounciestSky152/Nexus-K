@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Clock3, Gamepad2, LayoutGrid, Play, Power, Send, Trophy } from 'lucide-react';
+import { ArrowDownToLine, Clock3, Gamepad2, LayoutGrid, Play, Power, Send, Trophy, Zap } from 'lucide-react';
 import type { AppSnapshot, GameAchievements } from '../shared/types';
 import type { XboxInvite } from '../shared/xbox-social';
 import { Avatar, GameInvitesCard, OverlaySocial } from './OverlaySocial';
@@ -98,7 +98,7 @@ export function NexusOverlayView() {
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return <div className="nexus-overlay" onClick={event => { if (event.target === event.currentTarget) void window.launcher.overlayHide(); }}>
-    <header className="nexus-overlay-top"><div className="brand-mark">K</div>
+    <header className="nexus-overlay-top"><div className="overlay-brand"><Zap aria-hidden="true" /><span>Kilohertz</span></div>
       {data?.auth.stored ? <div className="overlay-account"><Avatar src={data.auth.avatarDataUrl} name={data.auth.gamertag ?? data.auth.username ?? 'Player'} size={38} />
         <span><b>{data.auth.gamertag ?? data.auth.username}</b><small>{data.auth.subscription?.status === 'active' ? 'Game Pass' : 'Xbox'}</small></span></div> : null}
       <span className="clock">{clock}</span></header>

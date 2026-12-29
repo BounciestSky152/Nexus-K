@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Kilohertz mark in the overlay.** The K badge in the overlay's top-left corner is now a lightning bolt in your accent color next to the word Kilohertz. It follows your theme, light or dark, and changes as soon as you pick a new accent.
 - **Every button is now an Xbox-style pill.** Play, Install, Sign in, Save, Check for updates, Disconnect and the other buttons have the same fully rounded ends as the Library and Store filter pills, in the launcher and the overlay. Icon buttons are circles: notifications, the light and dark switch, the game card ⋯ menu, the Library refresh button and the folder pickers in Settings. Nothing moved or changed size, and game cards, tiles and the sidebar and Settings lists keep their shape.
 - **Ready for backend 0.2.25.** Accepting an expired party invitation now says it has expired. A download that fails because of the disk now says whether the drive is full, over its quota, read-only or not writable.
 - **Remote Play: H.264 like Microsoft's player, and no more silent black screen.** Nexus K now asks your console for H.264 video only (Main profile first), as Microsoft's own player does. It also reads the session's setup before connecting and asks for a fresh picture as soon as the stream starts. While the picture is on its way, the stream says it is waiting instead of staying black. If no picture arrives within 15 seconds, it shows what the connection is doing, with a Copy details button.

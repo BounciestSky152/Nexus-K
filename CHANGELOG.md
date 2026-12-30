@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Home, simpler.** The three quick-view cards under the spotlight (Install Queue, My Library and Remote Play) are gone, leaving plain space before the shelves. Your installs still show at the bottom of the sidebar (and on the Downloads button in Handheld mode), and Remote Play has its own tab.
 - **Home, rebuilt again.** The game you played last now fills the top of Home edge to edge, its art fading into the page, with its name, a short status line (Ready · publisher · Cloud saves) and big **Play** and **Game details** buttons. Your recent games sit in a row under it: pick one and the spotlight follows, or open **All games**. Games with only box art get a blurred backdrop with the box art shown sharp beside the title. The greeting and date are gone, and both shelves now use the same card at the same size. On a handheld the spotlight fills the screen under the tabs.
 - **Remote Play wakes your console.** A console in Sleep now gets Xbox's own **Turn on** command first, the one the Xbox app sends, and Nexus K waits for it to come up before it starts the stream. If it doesn't wake, the error says so and what to check.
 - **DualShock 4 and DualSense controllers.** They work everywhere a controller does: moving around Nexus K, the Kilohertz overlay and Remote Play, including Sony controllers Chromium doesn't know yet. Button hints follow the controller you're using: ✕ ○ □ △, L1 and R1, and Create (or Share) and Options.

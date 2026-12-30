@@ -32,7 +32,7 @@ import { KeyringSetup } from './KeyringSetup';
 import type { DownloadCancelOptions } from '../shared/types';
 import { DownloadHero, queueBadge, queueLine } from './DownloadDetails';
 import { GameArt } from './GameArt';
-import { HomeLibraryCard, HomeQueueCard, HomeRemotePlayCard, useFitColumns } from './HomeGlance';
+import { useFitColumns } from './fit-columns';
 export type { LibraryFilters } from './library-preferences';
 
 const emptySnapshot: AppSnapshot = {
@@ -562,12 +562,6 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
         </button>)}
         <button className="hm-rail-more" data-gamepad-key="home-jump:library" onClick={() => go('library')}><LayoutGrid /><span>All games</span></button>
       </div> : null}
-    </section>
-
-    <section className="hm-glance" aria-label="At a glance">
-      <HomeQueueCard data={data} go={go} />
-      <HomeLibraryCard data={data} go={go} />
-      <HomeRemotePlayCard go={go} />
     </section>
 
     <SectionTitle title="Recently installed" action="See all" onClick={() => go('library')} />

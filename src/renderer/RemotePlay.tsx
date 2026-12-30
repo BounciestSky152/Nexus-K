@@ -115,34 +115,83 @@ export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
     catch (error) { toast({ kind: 'error', message: message(error) }); } finally { setBusy(undefined); }
   }
   if (live) return <RemoteStage live={live} />;
-  const tips = <div className="remote-play-tips">
-    <article><Settings2 /><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
-    <article><Power /><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
-    <article><Gamepad2 /><div><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></article>
-  </div>;
+  const steps = <section className="rp-steps" aria-label="Set up your console">
+    <div className="section-title"><h2>Set up your console</h2></div>
+    <div className="rp-step-grid">
+      <article><span className="rp-icon"><Settings2 /></span><div><small>Step 1</small><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
+      <article><span className="rp-icon"><Power /></span><div><small>Step 2</small><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
+      <article><span className="rp-icon"><Gamepad2 /></span><div><small>While playing</small><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></article>
+    </div>
+  </section>;
   if (!account) return <main className="page remote-play-page"><div className="remote-play-loading"><LoaderCircle className="spin" /><span>Loading Remote Play…</span></div></main>;
-  if (!account.signedIn) return <main className="page remote-play-page">
-    <header className="page-header"><div><h1>Remote Play</h1><p>Stream games from your Xbox console to Nexus K.</p></div></header>
-    <div className="empty-state"><div><MonitorPlay /></div><h2>Play your Xbox here</h2><p>Sign in with the Microsoft account your console uses. Nexus K shows your consoles and plays them right here.</p>
-      <button className="primary" disabled={busy === 'sign-in'} onClick={() => void signIn()}>{busy === 'sign-in' ? <LoaderCircle className="spin" /> : <LogIn />}Sign in</button></div>
-    {tips}
-  </main>;
+  const ready = consoles?.filter(item => item.power !== 'off').length ?? 0;
   return <main className="page remote-play-page">
-    <header className="page-header"><div><h1>Remote Play</h1><p>{account.gamertag ? `Signed in as ${account.gamertag}. ` : ''}Pick a console to play.</p></div>
-      <div className="remote-play-actions">
-        <button className="secondary" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw className={busy === 'refresh' ? 'spin' : undefined} />Refresh</button>
-        <button className="secondary" disabled={Boolean(busy)} onClick={() => void signOut()}><LogOut />Sign out</button>
-      </div></header>
-    {consoles === undefined ? <div className="remote-play-loading"><LoaderCircle className="spin" /><span>Finding your consoles…</span></div>
-      : consoles.length ? <div className="remote-consoles">{consoles.map(item => <article className="remote-console" key={item.id}>
-        <div className="remote-console-art"><MonitorPlay /></div>
-        <div className="remote-console-copy"><h3>{item.name}</h3><p>{item.kind}</p><span className={`remote-console-power ${item.power}`}>{powerLabel[item.power]}</span></div>
-        <button className="primary" disabled={item.power === 'off'} onClick={() => startStream(item)}><Gamepad2 />{item.power === 'sleeping' ? 'Wake and play' : 'Play'}</button>
-      </article>)}</div>
-      : <div className="empty-state"><div><MonitorPlay /></div><h2>No consoles found</h2><p>Sign in to your Xbox with this account and turn on remote features, then refresh.</p>
-        <button className="secondary" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw />Refresh</button></div>}
-    {tips}
+    <section className="rp-hero">
+      <div className="rp-hero-copy">
+        <span className="overline">Remote Play</span>
+        <h1>Play your Xbox here</h1>
+        <p>{account.signedIn
+          ? `${account.gamertag ? `Signed in as ${account.gamertag}. ` : ''}Pick a console to play it right here.`
+          : 'Sign in with the Microsoft account your console uses. Nexus K shows your consoles and plays them right here.'}</p>
+        <div className="rp-hero-actions">{account.signedIn ? <>
+          <button className="secondary hm-glass" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw className={busy === 'refresh' ? 'spin' : undefined} />Refresh</button>
+          <button className="secondary hm-glass" disabled={Boolean(busy)} onClick={() => void signOut()}><LogOut />Sign out</button>
+        </> : <button className="primary" disabled={busy === 'sign-in'} onClick={() => void signIn()}>{busy === 'sign-in' ? <LoaderCircle className="spin" /> : <LogIn />}Sign in</button>}</div>
+      </div>
+      <RemotePlayArt />
+    </section>
+    {account.signedIn ? <section aria-label="Your consoles">
+      <div className="section-title"><h2>Your consoles</h2>{consoles?.length ? <span className="rp-count">{consoles.length === 1 ? '1 console' : `${consoles.length} consoles`} · {ready} ready to play</span> : null}</div>
+      {consoles === undefined ? <div className="remote-play-loading"><LoaderCircle className="spin" /><span>Finding your consoles…</span></div>
+        : consoles.length ? <div className="rp-consoles">{consoles.map(item => <article className={`rp-console ${item.power}`} key={item.id}>
+          <ConsoleTower />
+          <div className="rp-console-copy"><h3>{item.name}</h3><p>{item.kind}</p><span className={`rp-power ${item.power}`}>{powerLabel[item.power]}</span></div>
+          <button className="primary" disabled={item.power === 'off'} onClick={() => startStream(item)}><Gamepad2 />{item.power === 'sleeping' ? 'Wake and play' : 'Play'}</button>
+        </article>)}</div>
+        : <div className="rp-empty"><span className="rp-icon"><MonitorPlay /></span><div><h3>No consoles found</h3><p>Sign in to your Xbox with this account and turn on remote features, then refresh.</p></div>
+          <button className="secondary" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw />Refresh</button></div>}
+    </section> : null}
+    {steps}
   </main>;
+}
+
+/** The page's picture: a console sending its stream to a screen. It's drawn, so it needs no artwork and follows the accent color. */
+function RemotePlayArt() {
+  const accent = { stopColor: 'rgb(var(--accent-rgb))' };
+  return <svg className="rp-art" viewBox="0 0 440 260" aria-hidden="true">
+    <defs>
+      <radialGradient id="rp-halo"><stop offset="0" style={accent} stopOpacity=".55" /><stop offset="1" style={accent} stopOpacity="0" /></radialGradient>
+      <linearGradient id="rp-body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3a4048" /><stop offset=".55" stopColor="#1a1e23" /><stop offset="1" stopColor="#0d0f12" /></linearGradient>
+      <linearGradient id="rp-display" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={accent} stopOpacity=".8" /><stop offset=".62" stopColor="#14181d" /><stop offset="1" stopColor="#0b0d10" /></linearGradient>
+    </defs>
+    <ellipse cx="86" cy="244" rx="58" ry="7" className="rp-art-shadow" />
+    <ellipse cx="318" cy="224" rx="70" ry="6" className="rp-art-shadow" />
+    <ellipse cx="86" cy="46" rx="74" ry="32" fill="url(#rp-halo)" />
+    <path d="M46 52H126V226Q126 238 114 238H58Q46 238 46 226Z" fill="url(#rp-body)" className="rp-art-edge" />
+    <ellipse cx="86" cy="52" rx="40" ry="10" className="rp-art-top" />
+    <ellipse cx="86" cy="52" rx="30" ry="6.5" className="rp-art-vent" />
+    <circle cx="62" cy="76" r="3.2" className="rp-art-led" />
+    <rect x="58" y="214" width="12" height="4" rx="1" className="rp-art-port" />
+    <g className="rp-art-signal"><circle cx="150" cy="140" r="4.5" /><path d="M159.9 130.1A14 14 0 0 1 159.9 149.9" /><path d="M169.8 120.2A28 28 0 0 1 169.8 159.8" /><path d="M179.7 110.3A42 42 0 0 1 179.7 169.7" /></g>
+    <rect x="214" y="64" width="208" height="130" rx="12" className="rp-art-frame" />
+    <rect x="224" y="74" width="188" height="110" rx="6" fill="url(#rp-display)" />
+    <path d="M224 160L262 128L290 150L330 112L376 150L412 126V178Q412 184 406 184H230Q224 184 224 178Z" className="rp-art-hills" />
+    <circle cx="318" cy="124" r="22" className="rp-art-play" />
+    <path d="M311 113L330 124L311 135Z" className="rp-art-play-icon" />
+    <rect x="306" y="194" width="24" height="20" className="rp-art-stand" />
+    <rect x="278" y="212" width="80" height="8" rx="4" className="rp-art-base" />
+  </svg>;
+}
+
+/** A small console tower for each console card. Its top vent lights up when the console is on or asleep. */
+function ConsoleTower() {
+  return <svg className="rp-tower" viewBox="0 0 64 92" aria-hidden="true">
+    <ellipse cx="32" cy="88" rx="22" ry="3" className="rp-tower-shadow" />
+    <path d="M14 14H50V80Q50 86 44 86H20Q14 86 14 80Z" className="rp-tower-body" />
+    <ellipse cx="32" cy="14" rx="18" ry="4.5" className="rp-tower-top" />
+    <ellipse cx="32" cy="14" rx="13" ry="2.8" className="rp-tower-vent" />
+    <circle cx="21" cy="24" r="1.7" className="rp-tower-led" />
+  </svg>;
 }
 
 const powerLabel: Record<RemotePlayConsole['power'], string> = { on: 'On', sleeping: 'Sleeping', off: 'Off · turn it on or choose Sleep', unknown: 'Ready' };

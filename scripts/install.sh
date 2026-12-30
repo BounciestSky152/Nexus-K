@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Xodus Nexus K user installer.
+# Nexus K user installer.
 #
 # One-liner (once the repository is public):
 #   curl -fsSL https://raw.githubusercontent.com/BounciestSky152/xodus-nexus-k/main/scripts/install.sh | bash
@@ -126,11 +126,11 @@ case ":$PATH:" in
   *) warn "Add $BIN_DIR to PATH to run 'xodus-nexus-k' from a terminal (usually already in ~/.profile)." ;;
 esac
 
-log "Xodus Nexus K installed."
+log "Nexus K installed."
 cat <<'EOF'
 
 First run:
-  1. Start Xodus Nexus K from your application menu (or: xodus-nexus-k).
+  1. Start Nexus K from your application menu (or: xodus-nexus-k).
   2. In Settings -> Xodus backend, click Install backend.
      This downloads and verifies our patched, prebuilt Xodus backend; no compiler needed.
   3. In Settings -> Nexus runtime, click Install Nexus runtime.

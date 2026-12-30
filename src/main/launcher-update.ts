@@ -8,6 +8,8 @@ import { isNewerVersion } from '../shared/utils.js';
 
 const REPO = 'BounciestSky152/xodus-nexus-k';
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
+// Installers keep the old name on their second line: launchers already installed check for it before they
+// install an update, so it has to stay even though the app is now called Nexus K.
 const INSTALLER_MAGIC = '#!/bin/sh\n# Xodus Nexus K ';
 interface Asset { name: string; browser_download_url: string; size: number }
 interface Release { tag_name: string; name?: string | null; draft?: boolean; prerelease?: boolean; published_at?: string | null; assets: Asset[] }
@@ -169,7 +171,7 @@ export class LauncherUpdater {
         await handle.sync();
       } finally { await handle.close(); }
       if (bytes !== candidate.installer.size || hash.digest('hex') !== match[1].toLowerCase()) throw new Error('Launcher SHA-512 verification failed. Your current launcher was kept.');
-      if (header.toString('utf8') !== INSTALLER_MAGIC) throw new Error('The update is not a Xodus Nexus K installer.');
+      if (header.toString('utf8') !== INSTALLER_MAGIC) throw new Error('The update is not a Nexus K installer.');
       this.controller.signal.throwIfAborted();
       this.state.phase = 'Installing verified launcher…'; this.changed();
       const previous = await fs.readlink(this.current).catch(() => undefined);

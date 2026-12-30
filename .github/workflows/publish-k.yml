@@ -81,7 +81,7 @@ jobs:
           fi
           notes=(--generate-notes)
           # Launchers from 0.0.49.4 on skip releases titled "(bridge)".
-          [ -n "$BRIDGE" ] && notes=(--notes "Moves Nexus K 0.0.50 onto four-part versions by installing Xodus Nexus K $APP_VERSION. Newer launchers skip this release.")
+          [ -n "$BRIDGE" ] && notes=(--notes "Moves Nexus K 0.0.50 onto four-part versions by installing Nexus K $APP_VERSION. Newer launchers skip this release.")
           gh release create "v$VERSION" "$installer" "$installer.sha512sum" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Xodus Nexus K $APP_VERSION${BRIDGE:+ (bridge)}" "${notes[@]}"
+            --title "Nexus K $APP_VERSION${BRIDGE:+ (bridge)}" "${notes[@]}"

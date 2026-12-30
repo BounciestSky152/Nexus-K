@@ -337,7 +337,7 @@ export function ExperimentalUwpSettings({ settings, refresh }: { settings: Setti
       <section className="game-dialog experimental-uwp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="uwp-confirm-title">
         <h2 id="uwp-confirm-title"><TriangleAlert />Turn on Experimental UWP Mode?</h2>
         <ul>
-          <li><strong>Not tested.</strong> Experimental UWP Mode hasn't been tested with Xodus Nexus K. Games may not start, may crash, or may lose saves.</li>
+          <li><strong>Not tested.</strong> Experimental UWP Mode hasn't been tested with Nexus K. Games may not start, may crash, or may lose saves.</li>
           <li><strong>Online games could get you banned.</strong> wine-pogue answers Xbox Live and Store licence checks on your PC instead of Microsoft's servers. Online services or anti-cheat may treat that as tampering and ban the account.</li>
           <li>Only use it with games you own. It downloads about 160 MB from wine-pogue's GitHub releases and checks it against the release's SHA-256.</li>
         </ul>
@@ -380,7 +380,7 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
   }
   async function openSystem() {
     setStatus(undefined);
-    try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Xodus Nexus K (or add it with Add Application) and set the key for Toggle Kilohertz overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
+    try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Nexus K (or add it with Add Application) and set the key for Toggle Kilohertz overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
     catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
   }
   return <section className="settings-card compact appearance-card">
@@ -1590,7 +1590,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
           {data.launcherUpdate?.phase ? <p>{data.launcherUpdate.phase}</p> : null}
           {data.launcherUpdate?.updating ? <div className="progress-track"><i style={{ width: `${data.launcherUpdate.progress ?? 0}%` }} /></div> : null}
           {data.launcherUpdate?.error ? <div className="alert amber"><CircleAlert /><span>{data.launcherUpdate.error}</span></div> : null}
-          <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">XODUS NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{launcherNote(data.launcherUpdate)}</p></div></div>
+          <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{launcherNote(data.launcherUpdate)}</p></div></div>
           <div className="button-row">
             {data.launcherUpdate?.latestVersion && data.launcherUpdate.canInstall && !data.launcherUpdate.restartRequired ? <button className="primary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current version is kept so you can restore it. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{data.launcherUpdate.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
             {data.launcherUpdate?.releaseUrl && !data.launcherUpdate.canInstall ? <a className="primary" href={data.launcherUpdate.releaseUrl} target="_blank" rel="noreferrer"><ArrowDownToLine />Download update</a> : null}
@@ -1715,18 +1715,18 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
     setSaving(true);
     try {
       await window.launcher.updateSettings({ installRoot, firstRunCompleted: true });
-      toast({ kind: 'success', message: 'Welcome to Xodus Nexus K. Install a game from the Store to get started.' });
+      toast({ kind: 'success', message: 'Welcome to Nexus K. Install a game from the Store to get started.' });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setSaving(false); }
   }
 
   return <div className="wizard-overlay">
-    <div className="wizard" role="dialog" aria-modal="true" aria-label="Set up Xodus Nexus K">
-      <div><span className="overline">WELCOME</span><h1>Set up Xodus Nexus K</h1></div>
+    <div className="wizard" role="dialog" aria-modal="true" aria-label="Set up Nexus K">
+      <div><span className="overline">WELCOME</span><h1>Set up Nexus K</h1></div>
       <section className="wizard-disclaimer" role="note" aria-labelledby="wizard-disclaimer-title">
         <CircleAlert aria-hidden="true" />
         <div><h2 id="wizard-disclaimer-title">Independent, unofficial project</h2>
-          <p>Xodus Nexus K is a fork of Xodus Nexus, built on Xodus, but it is <strong>not an official Xodus project</strong> and is not developed or maintained by the upstream Xodus developers.</p>
+          <p>Nexus K is a fork of Xodus Nexus, built on Xodus, but it is <strong>not an official Xodus project</strong> and is not developed or maintained by the upstream Xodus developers.</p>
           <p>Please report Nexus issues only in the <a href="https://github.com/BounciestSky152/xodus-nexus-k/issues" target="_blank" rel="noopener noreferrer">Nexus repository</a>, not upstream. A problem in Nexus may not exist in upstream Xodus.</p>
         </div>
       </section>
@@ -1743,7 +1743,7 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
       <div className="wizard-actions">
         <PasskeySignInNotice />
         <span>Signing in can also be done later from Settings.</span>
-        <button className="primary" disabled={saving} onClick={() => void finish()}>{saving ? <LoaderCircle className="spin" /> : <Check />}Start using Xodus Nexus K</button>
+        <button className="primary" disabled={saving} onClick={() => void finish()}>{saving ? <LoaderCircle className="spin" /> : <Check />}Start using Nexus K</button>
       </div>
     </div>
   </div>;
@@ -1793,7 +1793,7 @@ export default function App() {
 
   function action(fn: () => Promise<unknown>, success?: string) { void fn().then(() => success && setToast({ kind: 'success', message: success })).catch((error) => setToast({ kind: 'error', message: errorMessage(error) })); }
 
-  if (loading) return <div className="boot"><div className="brand-mark">K</div><LoaderCircle className="spin" /><span>Loading Xodus Nexus K</span></div>;
+  if (loading) return <div className="boot"><div className="brand-mark">K</div><LoaderCircle className="spin" /><span>Loading Nexus K</span></div>;
   return <ConfirmationProvider><PackageInstallProvider><AppBackground gameRunning={Boolean(data.gameOperation && ['preparing', 'running', 'stopping'].includes(data.gameOperation.status))} /><div className={handheld ? 'app-shell handheld-shell' : 'app-shell'}>
     {!data.settings.firstRunCompleted ? <FirstRunWizard data={data} toast={(value) => setToast(value)} /> : null}
     {handheld ? null : <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />}

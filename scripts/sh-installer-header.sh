@@ -13,7 +13,7 @@ for arg in "$@"; do
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
-fail() { echo "Xodus Nexus K: $*" >&2; exit 1; }
+fail() { echo "Nexus K: $*" >&2; exit 1; }
 [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || fail "this build needs x86_64 Linux."
 for tool in tar xz awk tail mktemp; do command -v "$tool" >/dev/null 2>&1 || fail "$tool is required."; done
 [ -n "${HOME-}" ] || fail "HOME is not set."
@@ -25,7 +25,7 @@ mkdir -p "$versions"
 staging=$(mktemp -d "$versions/.install-XXXXXX")
 trap 'rm -rf "$staging"' EXIT INT TERM
 
-echo "Installing Xodus Nexus K $version…"
+echo "Installing Nexus K $version…"
 line=$(awk '/^__XODUS_NEXUS_K_PAYLOAD__$/ { print NR + 1; exit }' "$0")
 [ -n "$line" ] || fail "the installer is damaged (no payload)."
 tail -n +"$line" "$0" | xz -dc | tar -x -C "$staging" || fail "the installer is damaged (could not unpack)."
@@ -56,7 +56,7 @@ cp "$staging/icon.png" "$data_home/icons/hicolor/512x512/apps/xodus-nexus-k.png"
 cat > "$data_home/applications/xodus-nexus-k.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Xodus Nexus K
+Name=Nexus K
 Comment=Microsoft Store and Game Pass PC games on Linux
 Exec="$root/current/xodus-nexus" %U
 Icon=xodus-nexus-k
@@ -71,7 +71,7 @@ Exec="$root/current/xodus-nexus" --toggle-overlay
 EOF
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
 
-echo "Installed Xodus Nexus K $version to $root"
+echo "Installed Nexus K $version to $root"
 echo "Open it from your app menu or run: xodus-nexus-k"
 if [ "$launch" = 1 ] && { [ -n "${DISPLAY-}" ] || [ -n "${WAYLAND_DISPLAY-}" ]; }; then
   nohup "$root/current/xodus-nexus" >/dev/null 2>&1 &

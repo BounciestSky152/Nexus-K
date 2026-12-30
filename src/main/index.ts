@@ -1977,7 +1977,7 @@ async function createWindow(): Promise<void> {
     minWidth: 800,
     minHeight: 600,
     backgroundColor: '#080a0c',
-    title: 'Xodus Nexus K',
+    title: 'Nexus K',
     icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)),
     autoHideMenuBar: true,
     fullscreen: gamingMode,

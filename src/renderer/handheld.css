@@ -54,6 +54,53 @@ html[data-layout="handheld"][data-gamepad-navigation] [data-gamepad-focus] { out
 html[data-layout="handheld"][data-gamepad-navigation] .handheld-tabs .nav-item:focus { outline: 3px solid #f2f3f4; outline-offset: 2px; }
 html[data-layout="handheld"][data-gamepad-navigation] [data-gamepad-card]:focus-within { outline: 3px solid #f2f3f4; outline-offset: -3px; }
 
+/* Pages, made for the handheld: less chrome above the content, bigger touch targets, and filters on one row
+   that scrolls sideways instead of wrapping. The tabs already say where you are, and B goes back. */
+:root[data-layout="handheld"] :is(.page:not(.streaming, .library-detail-open), .game-details-page) { max-width: none; padding: 18px 28px 36px; }
+:root[data-layout="handheld"] .page-header { min-height: 0; margin-bottom: 14px; gap: 14px; flex-wrap: nowrap; }
+:root[data-layout="handheld"] .page-header h1 { margin: 0; font-size: 26px; }
+:root[data-layout="handheld"] :is(.page-header p, .store-page > .page-header, .gd-back-row) { display: none; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) { flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0 -28px 16px; padding: 4px 28px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 28px; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) > * { flex: none; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .filter-pills { flex-wrap: nowrap; gap: 4px; padding: 4px; border-radius: 23px; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .filter-pills button { height: 38px; padding: 0 14px; border-radius: 19px; font-size: 14px; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) :is(.pill-select, .pill-search) { height: 46px; border-radius: 23px; font-size: 14px; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .pill-select select { height: 38px; font-size: 14px; }
+:root[data-layout="handheld"] .library-filters .library-refresh { width: 46px; height: 46px; min-height: 46px; }
+/* The Library's layout already spaces the filters from the games; its sort choice speaks for itself. */
+:root[data-layout="handheld"] .library-filters { margin-bottom: 0; }
+:root[data-layout="handheld"] .library-filters .pill-select > span { display: none; }
+:root[data-layout="handheld"] .library-filters .pill-select { padding-left: 4px; }
+/* A row that scrolls sideways fades out at an edge with more to see, and not before (scroll-driven, so free). */
+@property --hh-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --hh-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes hh-edge-fade { 0% { --hh-fade-start: 0px; --hh-fade-end: 56px; } 8%, 92% { --hh-fade-start: 56px; --hh-fade-end: 56px; } 100% { --hh-fade-start: 56px; --hh-fade-end: 0px; } }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav, .rp-picker-row) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--hh-fade-start), #000 calc(100% - var(--hh-fade-end)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--hh-fade-start), #000 calc(100% - var(--hh-fade-end)), transparent); animation: hh-edge-fade linear both; animation-timeline: scroll(self inline); }
+/* Search is a button at the start of the row until it's used: Y or a tap opens it there, in full view, and it
+   stays open while it holds a search. */
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .pill-search { order: -1; position: relative; width: 46px; min-width: 0; padding: 0; justify-content: center; gap: 0; transition: width .12s ease; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .pill-search > svg { width: 18px; height: 18px; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .pill-search input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .pill-search:is(:focus-within, :has(input:not(:placeholder-shown))) { width: 280px; padding: 3px 4px 3px 16px; justify-content: flex-start; gap: 10px; }
+:root[data-layout="handheld"] :is(.library-filters, .store-nav) .pill-search:is(:focus-within, :has(input:not(:placeholder-shown))) input { position: static; flex: 1; width: auto; height: 38px; opacity: 1; cursor: text; font-size: 14px; }
+/* Game cards: bigger titles, and the publisher gives way so the art does the talking. */
+:root[data-layout="handheld"] .library-page .catalog-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+:root[data-layout="handheld"] .catalog-card-main strong, :root[data-layout="handheld"] .account-games-results .library-card strong { font-size: 15px; }
+:root[data-layout="handheld"] :is(.catalog-card-main small, .catalog-card-main div > span, .catalog-card-status) { font-size: 12.5px; }
+:root[data-layout="handheld"] .account-games-results .catalog-card-main small { display: none; }
+:root[data-layout="handheld"] .account-games-results .catalog-card-main > div:last-child { min-height: 0; padding: 12px 12px 2px; gap: 4px; }
+:root[data-layout="handheld"] .catalog-card-status { margin: 0 12px; }
+:root[data-layout="handheld"] .settings-layout { grid-template-columns: 244px minmax(0, 1fr); gap: 26px; }
+:root[data-layout="handheld"] .settings-nav button { min-height: 50px; font-size: 15px; }
+/* Remote Play: the console and your other consoles fit on one screen, the picker as one row you swipe. */
+:root[data-layout="handheld"] .rp-stage { flex: none; min-height: 0; max-height: none; padding: 22px 32px 22px; }
+:root[data-layout="handheld"] .rp-stage h1 { margin-top: 10px; font-size: 36px; }
+:root[data-layout="handheld"] .rp-actions { margin-top: 20px; }
+:root[data-layout="handheld"] .rp-visual { min-height: 220px; }
+:root[data-layout="handheld"] .rp-stage:has(.rp-account) .rp-visual { min-height: 184px; margin-top: 32px; }
+:root[data-layout="handheld"] .rp-picker { margin-top: 16px; }
+:root[data-layout="handheld"] .rp-picker-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(270px, calc((100% - 24px) / 3)); margin: 0 -28px; padding: 4px 28px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 28px; }
+
 /* CSS zoom scales vw and vh too; size by the unscaled window instead. */
 html[data-layout="handheld"] .boot { height: var(--hh-vh); }
 html[data-layout="handheld"] .game-dialog { max-height: calc(var(--hh-vh) - 40px); }

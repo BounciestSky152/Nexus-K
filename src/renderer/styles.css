@@ -188,8 +188,8 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-stage-art > * { animation: hm-art-in .3s ease both; }
 @keyframes hm-art-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
 .hm-stage-copy { min-width: 0; max-width: 600px; display: grid; justify-items: start; gap: 10px; }
-:root :is(.home-page .hm-stage, .remote-play-page .rp-hero) .overline { display: inline-flex; align-items: center; gap: 8px; color: var(--green-hover); text-transform: uppercase; }
-:is(.hm-stage, .rp-hero) .overline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(var(--accent-rgb), .8); }
+:root :is(.home-page .hm-stage, .remote-play-page .rp-stage) .overline { display: inline-flex; align-items: center; gap: 8px; color: var(--green-hover); text-transform: uppercase; }
+:is(.hm-stage, .rp-stage) .overline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(var(--accent-rgb), .8); }
 .hm-title { margin: 0; font-size: clamp(32px, 3.6vw, 54px); line-height: 1.04; letter-spacing: -.035em; font-weight: 750; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 2px 24px rgba(0,0,0,.35); }
 .hm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .hm-meta > span:not(.state-pill) { padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.13); color: #eef0f2; font-size: 11px; font-weight: 600; backdrop-filter: blur(8px); }
@@ -199,9 +199,9 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 :root .hm-stage .state-pill.imported { color: #d0d4d8; }
 .hm-note { margin: 2px 0 8px; max-width: 520px; color: rgba(240,242,245,.8); font-size: 14px; line-height: 1.5; }
 .hm-stage button.hm-play { min-height: 48px; padding: 0 30px; font-size: 15px; }
-:root :is(.hm-stage, .rp-hero) button.secondary.hm-glass:not(:disabled) { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); color: #fff; backdrop-filter: blur(10px); }
-:root :is(.hm-stage, .rp-hero) button.secondary.hm-glass:hover:not(:disabled) { background: rgba(255,255,255,.24); }
-:root :is(.hm-stage, .rp-hero) button.secondary.hm-glass:disabled { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.16); color: #fff; }
+:root :is(.hm-stage, .rp-stage) button.secondary.hm-glass:not(:disabled) { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); color: #fff; backdrop-filter: blur(10px); }
+:root :is(.hm-stage, .rp-stage) button.secondary.hm-glass:hover:not(:disabled) { background: rgba(255,255,255,.24); }
+:root :is(.hm-stage, .rp-stage) button.secondary.hm-glass:disabled { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.16); color: #fff; }
 .hm-jump { display: flex; gap: 10px; padding: 8px; border-radius: 16px; background: rgba(8,10,13,.45); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(14px); }
 .hm-jump-tile { width: 68px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 11px; overflow: hidden; background: #24282e; cursor: pointer; opacity: .6; outline: 2px solid transparent; outline-offset: 2px; transition: opacity .08s, transform .08s, outline-color .08s; }
 .hm-jump-tile > * { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -476,96 +476,124 @@ html[data-layout="handheld"] .choice-dialog { max-height: calc(var(--hh-vh) - 40
 .empty-state > div svg { width: 34px; }
 .empty-state h2 { margin: 15px 0 7px; font-size: 18px; }
 .empty-state p { margin: 0 0 18px; color: var(--muted); font-size: 10px; }
-/* Remote Play: a compact hero like Home's stage (dark in both themes) with a drawn console streaming to a screen,
-   console tiles that draw each Xbox model, and the setup tips in a bar at the bottom of the window. */
-.remote-play-page:not(.streaming) { min-height: 100%; display: flex; flex-direction: column; }
-.rp-hero { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); align-items: center; gap: 28px; min-height: 250px; padding: 28px 32px; border-radius: 16px; color: #f5f6f7; background: radial-gradient(90% 110% at 80% 10%, rgba(var(--accent-rgb), .34), transparent 62%), radial-gradient(70% 90% at 0% 110%, rgba(var(--accent-rgb), .16), transparent 60%), linear-gradient(135deg, #1c2127 0%, #0c0e11 100%); box-shadow: 0 18px 46px rgba(0,0,0,.32), inset 0 0 0 1px rgba(255,255,255,.07); }
-.rp-hero.signed-out { min-height: 330px; }
-.rp-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px); background-size: 34px 34px; -webkit-mask-image: radial-gradient(70% 95% at 74% 42%, #000, transparent); mask-image: radial-gradient(70% 95% at 74% 42%, #000, transparent); }
-.rp-hero-copy { min-width: 0; max-width: 560px; display: grid; justify-items: start; gap: 9px; }
-:root .remote-play-page .rp-hero h1 { margin: 0; color: #fff; font-size: clamp(30px, 3.2vw, 46px); line-height: 1.04; letter-spacing: -.035em; font-weight: 750; text-wrap: balance; text-shadow: 0 2px 24px rgba(0,0,0,.35); }
-:root .remote-play-page .rp-hero p { margin: 0 0 6px; max-width: 470px; color: rgba(240,242,245,.8); font-size: 14px; line-height: 1.55; }
-.rp-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.rp-hero-actions button { min-height: 46px; padding: 0 22px; font-size: 14px; }
-.rp-art { width: 100%; height: auto; justify-self: end; overflow: visible; }
-.rp-art-shadow { fill: rgba(0,0,0,.5); filter: blur(4px); }
-.rp-art-edge { stroke: rgba(255,255,255,.14); stroke-width: 1.2; }
-.rp-art-top { fill: #15181c; stroke: rgba(255,255,255,.18); stroke-width: 1.2; }
-.rp-art-vent { fill: rgb(var(--accent-rgb)); filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), .9)); }
-.rp-art-led { fill: #fff; filter: drop-shadow(0 0 4px rgba(255,255,255,.9)); }
-.rp-art-port { fill: rgba(255,255,255,.14); }
-.rp-art-signal { fill: none; stroke: rgb(var(--accent-rgb)); stroke-width: 5; stroke-linecap: round; }
-.rp-art-signal circle { fill: rgb(var(--accent-rgb)); stroke: none; }
-.rp-art-signal path { animation: rp-signal 1.6s ease-in-out infinite; }
-.rp-art-signal path:nth-of-type(2) { animation-delay: .25s; }
-.rp-art-signal path:nth-of-type(3) { animation-delay: .5s; }
-@keyframes rp-signal { 0%, 100% { opacity: .18; } 45% { opacity: 1; } }
-.rp-art-frame { fill: #171a1e; stroke: rgba(255,255,255,.16); stroke-width: 1.2; }
-.rp-art-hills { fill: rgba(5,7,9,.55); }
-.rp-art-play { fill: rgba(255,255,255,.16); stroke: rgba(255,255,255,.45); stroke-width: 1.5; }
-.rp-art-play-icon { fill: #fff; }
-.rp-art-stand { fill: #1d2126; }
-.rp-art-base { fill: #2a3037; }
-.rp-count { color: var(--muted); font-size: 12px; }
-.rp-consoles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.rp-console { min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.rp-console:is(.on, .unknown) { --rp-glow: rgba(var(--accent-rgb), .34); }
-.rp-console.sleeping { --rp-glow: rgba(229,184,78,.24); }
-.rp-console-stage { height: 148px; display: grid; place-items: center; border-bottom: 1px solid var(--line); background: radial-gradient(55% 75% at 50% 64%, var(--rp-glow, transparent), transparent 72%), linear-gradient(180deg, #20252b, #13161a); }
-.rp-model { width: 176px; height: 121px; }
-.rp-console-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px 16px 16px; }
-.rp-console h3 { max-width: 100%; margin: 0; overflow: hidden; font-size: 16px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.rp-console-kind { margin: 0; color: var(--muted); font-size: 12px; }
-.rp-power { display: inline-flex; align-items: center; gap: 7px; margin: 6px 0 14px; color: var(--muted); font-size: 11px; font-weight: 600; }
-.rp-power::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6b7077; }
-.rp-power:is(.on, .unknown) { color: var(--accent-text, var(--green-hover)); }
-.rp-power:is(.on, .unknown)::before { background: var(--green); box-shadow: 0 0 8px rgba(var(--accent-rgb), .8); }
-.rp-power.sleeping { color: #e1b653; }
-.rp-power.sleeping::before { background: #e5b84e; }
-.rp-console-body button.primary { align-self: stretch; margin-top: auto; min-height: 44px; }
-.rp-m-shadow { fill: rgba(0,0,0,.38); filter: blur(3px); }
-.rp-m-black { fill: #1a1d22; stroke: rgba(255,255,255,.14); stroke-width: 1; }
-.rp-m-black-top { fill: #2a2f36; stroke: rgba(255,255,255,.16); stroke-width: 1; }
-.rp-m-black-side { fill: #0f1114; stroke: rgba(255,255,255,.1); stroke-width: 1; }
-.rp-m-white-top { fill: #f7f8f9; stroke: rgba(0,0,0,.18); stroke-width: 1; }
-.rp-m-white-front { fill: #e0e3e7; stroke: rgba(0,0,0,.18); stroke-width: 1; }
-.rp-m-white-side { fill: #c6cad0; stroke: rgba(0,0,0,.18); stroke-width: 1; }
-.rp-m-s-vent { fill: #15171a; }
-.rp-m-s-ring { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 1; }
-.rp-m-dot { fill: #8d939b; }
-.rp-m-groove { stroke: rgba(255,255,255,.12); stroke-width: 1.2; }
-.rp-m-foot { fill: #0b0c0e; }
-.rp-m-one-vent { fill: #1c1f24; }
-.rp-m-stripe { stroke: rgba(255,255,255,.1); stroke-width: 1.4; }
-.rp-m-gloss { fill: rgba(255,255,255,.06); }
-.rp-m-vent { fill: #4a4f56; }
-.rp-m-led { fill: #5a5f66; }
-.rp-console:is(.on, .unknown) .rp-m-vent { fill: var(--green); filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), .9)); }
-.rp-console:is(.on, .unknown) .rp-m-led { fill: rgb(var(--accent-rgb)); filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), .9)); }
-.rp-console.sleeping .rp-m-vent, .rp-console.sleeping .rp-m-led { fill: #e5b84e; filter: drop-shadow(0 0 4px rgba(229,184,78,.8)); }
-.rp-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(var(--accent-rgb), .15); color: var(--accent-text, var(--green)); }
-.rp-icon svg { width: 20px; height: 20px; }
-.rp-empty { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.rp-empty h3 { margin: 0 0 3px; font-size: 14px; font-weight: 650; }
-.rp-empty p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+/* Remote Play: a product stage for the console you're about to play, drawn to scale on a lit floor, a picker
+   for your other consoles, and the setup steps at the bottom of the window. The stage is dark in both themes. */
+.remote-play-page:not(.streaming) { min-height: 100%; display: flex; flex-direction: column; padding-bottom: 34px; }
+.rp-stage { --rp-glow-rgb: var(--accent-rgb, 16, 124, 16); position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr); align-items: center; gap: 8px 32px; flex: 1 0 auto; min-height: clamp(360px, 44vh, 560px); max-height: 680px; padding: 40px 48px 36px; border-radius: 24px; background: radial-gradient(90% 120% at 76% 66%, #1b2025 0%, #111417 56%, #0b0d0f 100%); border: 1px solid rgba(255,255,255,.07); box-shadow: 0 34px 80px -40px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.06); color: #f3f5f7; }
+.rp-stage.sleeping { --rp-glow-rgb: 232, 168, 40; }
+.rp-stage:is(.off, .empty, .loading) { --rp-glow-rgb: 128, 136, 146; }
+/* A faint grid that fades out around the console, like a studio floor. */
+.rp-stage::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255,255,255,.032) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.032) 1px, transparent 1px); background-size: 34px 34px; -webkit-mask-image: radial-gradient(58% 70% at 74% 64%, #000, transparent 72%); mask-image: radial-gradient(58% 70% at 74% 64%, #000, transparent 72%); }
+.rp-stage-copy { position: relative; z-index: 1; min-width: 0; display: grid; justify-items: start; }
+.rp-stage h1 { margin: 12px 0 0; font-size: clamp(34px, 3.7vw, 56px); line-height: 1.02; letter-spacing: -.038em; font-weight: 750; text-wrap: balance; overflow-wrap: anywhere; }
+.rp-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; color: #c3c9cf; font-size: 15px; font-weight: 600; }
+.rp-note { margin: 14px 0 0; max-width: 430px; color: #a2aab2; font-size: 15px; line-height: 1.55; }
+.rp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.rp-stage button.rp-play { min-height: 52px; padding: 0 34px; font-size: 16px; font-weight: 700; }
+.rp-stage button.rp-play svg { width: 21px; height: 21px; }
+.rp-status { --rp-dot-rgb: var(--accent-rgb, 16, 124, 16); display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: 13px; background: rgba(var(--rp-dot-rgb), .15); color: color-mix(in srgb, rgb(var(--rp-dot-rgb)) 62%, #fff); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.rp-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--rp-dot-rgb)); box-shadow: 0 0 10px rgba(var(--rp-dot-rgb), .9); }
+.rp-status.sleeping { --rp-dot-rgb: 232, 168, 40; }
+.rp-status.off { --rp-dot-rgb: 128, 136, 146; }
+.rp-status.off::before { box-shadow: none; }
+/* The console's light pools around it on the floor and, while it's on, slowly breathes. */
+/* Sized by the stage, never by the drawing, so the console fills whatever room the stage has. */
+.rp-visual { position: relative; z-index: 0; align-self: stretch; min-height: 260px; }
+/* Signed in, the account chip sits in the stage's top corner: the console stands clear of it. */
+.rp-stage:has(.rp-account) .rp-visual { margin-top: 20px; }
+.rp-visual::before { content: ""; position: absolute; left: 50%; top: 54%; z-index: -1; width: min(580px, 125%); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--rp-glow-rgb), .34), rgba(var(--rp-glow-rgb), .1) 52%, transparent 74%); }
+.rp-visual::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: 2%; z-index: -1; height: 24%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.08), transparent); }
+.rp-stage:is(.on, .unknown, .intro) .rp-visual::before { animation: rp-breathe 4.8s ease-in-out infinite; }
+@keyframes rp-breathe { 50% { opacity: .7; transform: translate(-50%, -50%) scale(.95); } }
+.rp-visual .rp-render { position: absolute; inset: 0; width: 100%; height: 100%; animation: rp-arrive .38s cubic-bezier(.2, .75, .2, 1); }
+@keyframes rp-arrive { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+/* Who's signed in, top right of the stage. */
+.rp-account { position: absolute; top: 18px; right: 18px; z-index: 2; display: inline-flex; align-items: center; gap: 9px; padding: 4px; border-radius: 999px; background: rgba(0,0,0,.34); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(14px); color: #e7eaed; font-size: 13px; font-weight: 600; }
+.rp-avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: rgb(var(--accent-rgb, 16, 124, 16)); color: var(--on-accent, #fff); font-size: 12px; font-weight: 800; }
+.rp-account-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-account button { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255,255,255,.1); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.rp-account button:hover:not(:disabled) { background: rgba(255,255,255,.18); }
+.rp-account button:disabled { opacity: .5; cursor: not-allowed; }
+.rp-account button svg { width: 14px; height: 14px; }
+/* Your other consoles. */
+.rp-picker { margin-top: 26px; }
+.rp-count { color: var(--muted); font-size: 13px; font-weight: 600; }
+.rp-picker-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.rp-pick { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 14px; align-items: center; min-height: 96px; padding: 10px 16px 10px 10px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .08s ease, background .08s ease, transform .06s ease, box-shadow .08s ease; }
+.rp-pick .rp-render { grid-row: 1 / -1; width: 92px; height: 76px; }
+.rp-pick-text { grid-row: 2; min-width: 0; display: grid; gap: 2px; }
+.rp-pick-text strong { overflow: hidden; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.rp-pick-text small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.rp-pick .rp-status { grid-row: 3; justify-self: start; margin-top: 7px; height: 22px; padding: 0 9px 0 8px; font-size: 11.5px; }
+.rp-pick:hover { border-color: rgba(255,255,255,.14); background: var(--surface-hover); }
+.rp-pick:active { transform: scale(.985); }
+.rp-pick[aria-checked="true"] { border-color: rgba(var(--accent-rgb, 16, 124, 16), .8); background: linear-gradient(180deg, rgba(var(--accent-rgb, 16, 124, 16), .17), rgba(var(--accent-rgb, 16, 124, 16), .05)); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb, 16, 124, 16), .4), 0 14px 30px -18px rgba(var(--accent-rgb, 16, 124, 16), .7); }
+/* Setup steps, at the bottom of the window. */
 .rp-setup { margin-top: auto; padding-top: 28px; }
-:root .remote-play-page .rp-setup-head { margin: 0 0 10px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.rp-setup-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.rp-setup-items article { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 12px; padding: 14px 16px; }
-.rp-setup-items article + article { border-left: 1px solid var(--line); }
-.rp-setup .rp-icon { width: 36px; height: 36px; border-radius: 10px; }
-.rp-setup .rp-icon svg { width: 18px; height: 18px; }
-.rp-setup h3 { margin: 0 0 3px; font-size: 13px; font-weight: 650; }
-.rp-setup p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.rp-setup-head { margin: 0 0 12px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.rp-steps { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: rp-step; }
+.rp-steps li { position: relative; overflow: hidden; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 14px; align-items: start; padding: 18px 20px 18px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); counter-increment: rp-step; }
+.rp-steps li::after { content: counter(rp-step, decimal-leading-zero); position: absolute; top: 10px; right: 16px; color: rgba(255,255,255,.06); font-size: 38px; font-weight: 800; letter-spacing: -.05em; line-height: 1; pointer-events: none; }
+.rp-step-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: rgba(var(--accent-rgb, 16, 124, 16), .15); color: color-mix(in srgb, rgb(var(--accent-rgb, 16, 124, 16)) 60%, #fff); }
+.rp-step-icon svg { width: 20px; height: 20px; }
+.rp-steps h3 { margin: 3px 0 5px; padding-right: 36px; font-size: 14px; font-weight: 700; }
+.rp-steps p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .remote-play-loading { min-height: 260px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 12px; }
 .remote-play-loading svg { width: 20px; }
-section > .remote-play-loading { min-height: 120px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-:root[data-theme="light"] .rp-power.sleeping { color: #8a6514; }
-:root[data-theme="light"] .rp-console-stage { background: radial-gradient(55% 75% at 50% 64%, var(--rp-glow, transparent), transparent 72%), linear-gradient(180deg, #e8ebee, #d9dde2); }
-@media (max-width: 1000px) { .rp-hero { grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); gap: 20px; } }
-@media (max-width: 900px) { .rp-setup-items { grid-template-columns: minmax(0, 1fr); } .rp-setup-items article + article { border-left: 0; border-top: 1px solid var(--line); } }
-@media (max-width: 760px) { .rp-hero { grid-template-columns: minmax(0, 1fr); } .rp-art { max-width: 280px; } }
-@media (prefers-reduced-motion: reduce) { .rp-art-signal path { animation: none; opacity: .75; } }
+/* The consoles' materials and lights. Drawn, so they need no artwork and follow the accent colour. */
+.rp-render { overflow: visible; }
+.rp-shape { --rp-glow-rgb: var(--accent-rgb, 16, 124, 16); }
+.rp-shape.sleeping { --rp-glow-rgb: 232, 168, 40; }
+.rp-shape.off { filter: saturate(.8) brightness(.9); }
+.rp-shape.black { --rp-top-a: #3b3f45; --rp-top-b: #1f2226; --rp-front-a: #212428; --rp-front-b: #121416; --rp-side-a: #0b0c0e; --rp-side-b: #17191c; --rp-gloss-a: #4d535a; --rp-gloss-b: #1a1c1f; --rp-gloss-c: #2c3035; --rp-edge: rgba(255,255,255,.28); --rp-button: #2e3237; --rp-vent: #222529; }
+.rp-shape.white { --rp-top-a: #ffffff; --rp-top-b: #e8eaed; --rp-front-a: #eff1f3; --rp-front-b: #d2d6da; --rp-side-a: #b7bcc2; --rp-side-b: #cbcfd4; --rp-gloss-a: #fff; --rp-gloss-b: #eceef0; --rp-gloss-c: #f6f7f8; --rp-edge: #fff; --rp-button: #d7dade; --rp-vent: #26292d; }
+.rp-r-top-a { stop-color: var(--rp-top-a); } .rp-r-top-b { stop-color: var(--rp-top-b); }
+.rp-r-front-a { stop-color: var(--rp-front-a); } .rp-r-front-b { stop-color: var(--rp-front-b); }
+.rp-r-side-a { stop-color: var(--rp-side-a); } .rp-r-side-b { stop-color: var(--rp-side-b); }
+.rp-r-gloss-a { stop-color: var(--rp-gloss-a); } .rp-r-gloss-b { stop-color: var(--rp-gloss-b); } .rp-r-gloss-c { stop-color: var(--rp-gloss-c); }
+.rp-r-core-a { stop-color: rgb(var(--rp-glow-rgb)); } .rp-r-core-b { stop-color: rgb(var(--rp-glow-rgb)); stop-opacity: .32; } .rp-r-core-c { stop-color: #050607; }
+.rp-shape.off :is(.rp-r-core-a, .rp-r-core-b) { stop-color: #1b1d20; stop-opacity: 1; }
+.rp-r-grille { fill: #08090a; }
+.rp-r-lip { fill: rgba(0,0,0,.42); }
+.rp-r-ring, .rp-r-edge { fill: none; stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.rp-r-ring { stroke: rgba(255,255,255,.14); }
+.rp-r-edge { stroke: var(--rp-edge); }
+.rp-r-edge.rim { opacity: .55; }
+.rp-r-dot { fill: rgba(24,26,29,.36); }
+.rp-r-stripe { fill: rgba(0,0,0,.6); }
+.rp-r-gap { fill: rgba(0,0,0,.28); }
+.rp-r-base { fill: #070809; }
+.rp-r-crease { fill: rgba(255,255,255,.1); }
+.rp-r-slot, .rp-r-port { fill: #060708; }
+.rp-r-button { fill: var(--rp-button); }
+.rp-r-led { fill: #45494f; }
+.rp-shape:not(.off) .rp-r-led { fill: rgb(var(--rp-glow-rgb)); }
+.rp-r-shadow { fill: #000; opacity: .7; }
+.rp-r-contact { fill: #000; opacity: .55; }
+.rp-r-fade-a { stop-color: #fff; stop-opacity: .3; } .rp-r-fade-b { stop-color: #fff; stop-opacity: 0; }
+:root[data-theme="light"] .rp-pick .rp-r-shadow { opacity: .3; }
+:root[data-theme="light"] .rp-pick .rp-r-contact { opacity: .35; }
+:root[data-theme="light"] .rp-steps li::after { color: rgba(20,24,31,.06); }
+:root[data-theme="light"] :is(.rp-step-icon, .rp-pick .rp-status) { color: color-mix(in srgb, rgb(var(--accent-rgb, 16, 124, 16)) 75%, #000); }
+:root[data-theme="light"] .rp-pick .rp-status.sleeping { color: #8a6514; }
+:root[data-theme="light"] .rp-pick:hover { border-color: rgba(20,24,31,.16); }
+@media (max-width: 1080px) { .rp-stage { grid-template-columns: minmax(0, 1fr) minmax(260px, .95fr); padding: 40px 40px 36px; } }
+@media (max-width: 820px) {
+  .rp-stage { grid-template-columns: minmax(0, 1fr); max-height: none; padding: 26px 26px 30px; }
+  .rp-visual { order: -1; min-height: 240px; }
+  .rp-account { position: static; order: -2; justify-self: start; }
+  .rp-stage:has(.rp-account) .rp-visual { margin-top: 0; }
+  .rp-steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 820px) and (min-width: 821px) {
+  .remote-play-page:not(.streaming) { padding-bottom: 24px; }
+  .rp-stage { min-height: 320px; padding: 30px 40px 28px; }
+  .rp-picker { margin-top: 18px; }
+  .rp-pick { min-height: 84px; }
+  .rp-setup { padding-top: 20px; }
+  .rp-steps li { padding: 14px 16px 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .rp-visual::before, .rp-visual .rp-render { animation: none; } }
 /* While streaming, the page is a slim toolbar over the stream. No entry animation. */
 .remote-play-page.streaming { height: 100%; max-width: none; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 14px 20px 18px; animation: none; }
 .remote-play-toolbar { min-width: 0; display: flex; align-items: center; gap: 8px; }

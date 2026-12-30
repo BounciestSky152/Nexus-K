@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Copy, Gamepad2, Hand, LoaderCircle, LogIn, LogOut, Maximize, Minimize, MonitorPlay, Power, RefreshCw, Settings2, Square } from 'lucide-react';
 import type { RemotePlayAccount, RemotePlayConsole } from '../shared/types';
 import { BUTTON, mergePads, NEUTRAL, padState, type PadState } from './remote-play-protocol';
@@ -90,10 +90,27 @@ export function releaseRemotePlay(): void { capture(false); }
 /** The stream ended on its own, such as when the connection was lost. */
 export function onRemotePlayEnded(listener: (error: string) => void): () => void { endedListeners.add(listener); return () => { endedListeners.delete(listener); }; }
 
+const chosenKey = 'xodus-nexus.remote-play-console';
+const powerRank: Record<RemotePlayConsole['power'], number> = { on: 0, unknown: 1, sleeping: 2, off: 3 };
+const powerLabel: Record<RemotePlayConsole['power'], string> = { on: 'On', sleeping: 'Asleep', off: 'Off', unknown: 'Ready' };
+const powerNote: Record<RemotePlayConsole['power'], string> = {
+  on: 'On and ready. Press Play to stream it to this screen.',
+  unknown: 'Ready to connect. Press Play to stream it to this screen.',
+  sleeping: 'Asleep. Press Play and Nexus K wakes it up first.',
+  off: 'Turned off. Turn it on, or choose Sleep in its power options so Nexus K can wake it.',
+};
+/** The console the page shows: the one picked last if it's still listed, otherwise the one readiest to play. */
+function preferredConsole(consoles: RemotePlayConsole[], chosen?: string): RemotePlayConsole | undefined {
+  let saved = chosen;
+  if (!saved) try { saved = localStorage.getItem(chosenKey) ?? undefined; } catch { /* Nothing saved. */ }
+  return consoles.find(item => item.id === saved) ?? [...consoles].sort((a, b) => powerRank[a.power] - powerRank[b.power])[0];
+}
+
 export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
   const live = useSyncExternalStore(subscribe, () => state.live);
   const [account, setAccount] = useState<RemotePlayAccount>();
   const [consoles, setConsoles] = useState<RemotePlayConsole[]>();
+  const [chosen, setChosen] = useState<string>();
   const [busy, setBusy] = useState<'sign-in' | 'refresh' | 'sign-out'>();
   async function refresh() {
     setBusy('refresh');
@@ -115,76 +132,83 @@ export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
     catch (error) { toast({ kind: 'error', message: message(error) }); } finally { setBusy(undefined); }
   }
   if (live) return <RemoteStage live={live} />;
-  const setup = <section className="rp-setup" aria-label="Set up your console">
-    <h2 className="rp-setup-head">Console setup</h2>
-    <div className="rp-setup-items">
-      <article><span className="rp-icon"><Settings2 /></span><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
-      <article><span className="rp-icon"><Power /></span><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
-      <article><span className="rp-icon"><Gamepad2 /></span><div><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></article>
-    </div>
-  </section>;
   if (!account) return <main className="page remote-play-page"><div className="remote-play-loading"><LoaderCircle className="spin" /><span>Loading Remote Play…</span></div></main>;
+  const selected = consoles?.length ? preferredConsole(consoles, chosen) : undefined;
+  function choose(item: RemotePlayConsole) { setChosen(item.id); try { localStorage.setItem(chosenKey, item.id); } catch { /* Kept for this visit. */ } }
+  function play(item: RemotePlayConsole) { choose(item); startStream(item); }
   const ready = consoles?.filter(item => item.power !== 'off').length ?? 0;
-  return <main className="page remote-play-page">
-    <section className={`rp-hero${account.signedIn ? '' : ' signed-out'}`}>
-      <div className="rp-hero-copy">
-        <span className="overline">Remote Play</span>
-        <h1>Play your Xbox here</h1>
-        <p>{account.signedIn
-          ? `${account.gamertag ? `Signed in as ${account.gamertag}. ` : ''}Pick a console to play it right here.`
-          : 'Sign in with the Microsoft account your console uses. Nexus K shows your consoles and plays them right here.'}</p>
-        <div className="rp-hero-actions">{account.signedIn ? <>
-          <button className="secondary hm-glass" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw className={busy === 'refresh' ? 'spin' : undefined} />Refresh</button>
-          <button className="secondary hm-glass" disabled={Boolean(busy)} onClick={() => void signOut()}><LogOut />Sign out</button>
-        </> : <button className="primary" disabled={busy === 'sign-in'} onClick={() => void signIn()}>{busy === 'sign-in' ? <LoaderCircle className="spin" /> : <LogIn />}Sign in</button>}</div>
+  const who = account.gamertag;
+  const accountChip = account.signedIn ? <div className="rp-account">
+    <span className="rp-avatar" aria-hidden="true">{(who ?? '?').slice(0, 1).toUpperCase()}</span>
+    <span className="rp-account-name">{who ?? 'Signed in'}</span>
+    <button type="button" disabled={Boolean(busy)} onClick={() => void signOut()}><LogOut />Sign out</button>
+  </div> : null;
+  const refreshButton = (primary: boolean) => <button className={primary ? 'primary rp-play' : 'secondary hm-glass'} data-gamepad-initial={primary || undefined} disabled={Boolean(busy)} onClick={() => void refresh()}>
+    <RefreshCw className={busy === 'refresh' ? 'spin' : undefined} />Refresh</button>;
+  let stage: ReactNode;
+  if (!account.signedIn) stage = <section className="rp-stage intro" aria-labelledby="rp-title">
+    <div className="rp-stage-copy">
+      <span className="overline">Remote Play</span>
+      <h1 id="rp-title">Play your Xbox from here</h1>
+      <p className="rp-note">Sign in with the Microsoft account your console uses. Nexus K finds your consoles and streams them right into this window.</p>
+      <div className="rp-actions"><button className="primary rp-play" data-gamepad-initial disabled={busy === 'sign-in'} onClick={() => void signIn()}>{busy === 'sign-in' ? <LoaderCircle className="spin" /> : <LogIn />}Sign in</button></div>
+    </div>
+    <div className="rp-visual"><ConsoleLineup /></div>
+  </section>;
+  else if (!consoles) stage = <section className="rp-stage loading" aria-busy="true" aria-labelledby="rp-title">
+    <div className="rp-stage-copy">
+      <span className="overline">Remote Play</span>
+      <h1 id="rp-title">Finding your consoles…</h1>
+      <p className="rp-note">Asking Xbox which consoles {who ?? 'this account'} can play.</p>
+    </div>
+    <div className="rp-visual"><ConsoleRender kind="Xbox Series X" power="off" large /></div>
+    {accountChip}
+  </section>;
+  else if (!selected) stage = <section className="rp-stage empty" aria-labelledby="rp-title">
+    <div className="rp-stage-copy">
+      <span className="overline">Remote Play</span>
+      <h1 id="rp-title">No consoles found</h1>
+      <p className="rp-note">Sign in to your Xbox as {who ?? 'this account'} and turn on remote features, then refresh.</p>
+      <div className="rp-actions">{refreshButton(true)}</div>
+    </div>
+    <div className="rp-visual"><ConsoleRender kind="Xbox Series X" power="off" large /></div>
+    {accountChip}
+  </section>;
+  else stage = <section className={`rp-stage ${selected.power}`} aria-labelledby="rp-title">
+    <div className="rp-stage-copy">
+      <span className="overline">Remote Play</span>
+      <h1 id="rp-title">{selected.name}</h1>
+      <div className="rp-meta"><span>{selected.kind}</span><span className={`rp-status ${selected.power}`}>{powerLabel[selected.power]}</span></div>
+      <p className="rp-note">{powerNote[selected.power]}</p>
+      <div className="rp-actions">
+        <button className="primary rp-play" data-gamepad-initial disabled={selected.power === 'off'} onClick={() => play(selected)}><Gamepad2 />{selected.power === 'sleeping' ? 'Wake and play' : 'Play'}</button>
+        {refreshButton(false)}
       </div>
-      <RemotePlayArt />
-    </section>
-    {account.signedIn ? <section aria-label="Your consoles">
-      <div className="section-title"><h2>Your consoles</h2>{consoles?.length ? <span className="rp-count">{consoles.length === 1 ? '1 console' : `${consoles.length} consoles`} · {ready} ready to play</span> : null}</div>
-      {consoles === undefined ? <div className="remote-play-loading"><LoaderCircle className="spin" /><span>Finding your consoles…</span></div>
-        : consoles.length ? <div className="rp-consoles">{consoles.map(item => <article className={`rp-console ${item.power}`} key={item.id}>
-          <div className="rp-console-stage"><ConsoleIcon kind={item.kind} /></div>
-          <div className="rp-console-body">
-            <h3>{item.name}</h3>
-            <p className="rp-console-kind">{item.kind}</p>
-            <span className={`rp-power ${item.power}`}>{powerLabel[item.power]}</span>
-            <button className="primary" disabled={item.power === 'off'} onClick={() => startStream(item)}><Gamepad2 />{item.power === 'sleeping' ? 'Wake and play' : 'Play'}</button>
-          </div>
-        </article>)}</div>
-        : <div className="rp-empty"><span className="rp-icon"><MonitorPlay /></span><div><h3>No consoles found</h3><p>Sign in to your Xbox with this account and turn on remote features, then refresh.</p></div>
-          <button className="secondary" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw />Refresh</button></div>}
+    </div>
+    <div className="rp-visual"><ConsoleRender key={selected.id} kind={selected.kind} power={selected.power} large /></div>
+    {accountChip}
+  </section>;
+  return <main className="page remote-play-page">
+    {stage}
+    {consoles && consoles.length > 1 ? <section className="rp-picker" aria-label="Your consoles">
+      <div className="section-title"><h2>Your consoles</h2><span className="rp-count">{consoles.length} consoles · {ready} ready to play</span></div>
+      <div className="rp-picker-row" role="radiogroup" aria-label="Console to show">{consoles.map(item =>
+        <button type="button" role="radio" aria-checked={item.id === selected?.id} className={`rp-pick ${item.power}`} key={item.id}
+          onClick={() => choose(item)} onDoubleClick={() => { if (item.power !== 'off') play(item); }}>
+          <ConsoleRender kind={item.kind} power={item.power} />
+          <span className="rp-pick-text"><strong>{item.name}</strong><small>{item.kind}</small></span>
+          <span className={`rp-status ${item.power}`}>{powerLabel[item.power]}</span>
+        </button>)}</div>
     </section> : null}
-    {setup}
+    <section className="rp-setup" aria-labelledby="rp-setup-title">
+      <h2 className="rp-setup-head" id="rp-setup-title">Before you play</h2>
+      <ol className="rp-steps">
+        <li><span className="rp-step-icon"><Settings2 /></span><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></li>
+        <li><span className="rp-step-icon"><Power /></span><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Nexus K can turn your console on.</p></div></li>
+        <li><span className="rp-step-icon"><Gamepad2 /></span><div><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></li>
+      </ol>
+    </section>
   </main>;
-}
-
-/** The page's picture: a console sending its stream to a screen. It's drawn, so it needs no artwork and follows the accent color. */
-function RemotePlayArt() {
-  const accent = { stopColor: 'rgb(var(--accent-rgb))' };
-  return <svg className="rp-art" viewBox="0 0 440 260" aria-hidden="true">
-    <defs>
-      <radialGradient id="rp-halo"><stop offset="0" style={accent} stopOpacity=".55" /><stop offset="1" style={accent} stopOpacity="0" /></radialGradient>
-      <linearGradient id="rp-body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3a4048" /><stop offset=".55" stopColor="#1a1e23" /><stop offset="1" stopColor="#0d0f12" /></linearGradient>
-      <linearGradient id="rp-display" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={accent} stopOpacity=".8" /><stop offset=".62" stopColor="#14181d" /><stop offset="1" stopColor="#0b0d10" /></linearGradient>
-    </defs>
-    <ellipse cx="86" cy="244" rx="58" ry="7" className="rp-art-shadow" />
-    <ellipse cx="318" cy="224" rx="70" ry="6" className="rp-art-shadow" />
-    <ellipse cx="86" cy="46" rx="74" ry="32" fill="url(#rp-halo)" />
-    <path d="M46 52H126V226Q126 238 114 238H58Q46 238 46 226Z" fill="url(#rp-body)" className="rp-art-edge" />
-    <ellipse cx="86" cy="52" rx="40" ry="10" className="rp-art-top" />
-    <ellipse cx="86" cy="52" rx="30" ry="6.5" className="rp-art-vent" />
-    <circle cx="62" cy="76" r="3.2" className="rp-art-led" />
-    <rect x="58" y="214" width="12" height="4" rx="1" className="rp-art-port" />
-    <g className="rp-art-signal"><circle cx="150" cy="140" r="4.5" /><path d="M159.9 130.1A14 14 0 0 1 159.9 149.9" /><path d="M169.8 120.2A28 28 0 0 1 169.8 159.8" /><path d="M179.7 110.3A42 42 0 0 1 179.7 169.7" /></g>
-    <rect x="214" y="64" width="208" height="130" rx="12" className="rp-art-frame" />
-    <rect x="224" y="74" width="188" height="110" rx="6" fill="url(#rp-display)" />
-    <path d="M224 160L262 128L290 150L330 112L376 150L412 126V178Q412 184 406 184H230Q224 184 224 178Z" className="rp-art-hills" />
-    <circle cx="318" cy="124" r="22" className="rp-art-play" />
-    <path d="M311 113L330 124L311 135Z" className="rp-art-play-icon" />
-    <rect x="306" y="194" width="24" height="20" className="rp-art-stand" />
-    <rect x="278" y="212" width="80" height="8" rx="4" className="rp-art-base" />
-  </svg>;
 }
 
 export type ConsoleModel = 'series-x' | 'series-s' | 'one' | 'one-s' | 'one-x';
@@ -198,49 +222,125 @@ export function consoleModel(kind: string): ConsoleModel {
   return 'series-x';
 }
 
-const oneSDots = [0, 1, 2].flatMap(row => Array.from({ length: 9 }, (_, column) => [80 + column * 5.5 + 9 - row * 3.5, 49 + row * 3.5] as const));
+type ConsoleSpec = { w: number; d: number; h: number; tone: 'black' | 'white' };
+/** Each model's real size in millimetres (width, depth, height), sitting the way it usually does. */
+const consoleSpecs: Record<ConsoleModel, ConsoleSpec> = {
+  'series-x': { w: 151, d: 151, h: 301, tone: 'black' },
+  'series-s': { w: 275, d: 151, h: 64, tone: 'white' },
+  one: { w: 333, d: 274, h: 80, tone: 'black' },
+  'one-s': { w: 295, d: 230, h: 64, tone: 'white' },
+  'one-x': { w: 300, d: 240, h: 60, tone: 'black' },
+};
+const K = 0.866; // cos 30°, for an isometric three-quarter view
+const tenth = (value: number) => Math.round(value * 10) / 10;
+/** Where a point on the console lands on screen: x along its width, y along its depth (front at y = depth), z up. */
+const at = (x: number, y: number, z: number) => `${tenth((x - y) * K)},${tenth((x + y) / 2 - z)}`;
+// Each face is drawn flat in millimetres and projected, so vents, slots and lights land where they belong.
+// A mirrored face is the console's reflection in the floor.
+const topFace = ({ h }: ConsoleSpec) => `matrix(${K} .5 ${-K} .5 0 ${-h})`;
+const frontFace = ({ d }: ConsoleSpec, mirrored = false) => `matrix(${K} .5 0 ${mirrored ? 1 : -1} ${tenth(-d * K)} ${d / 2})`;
+const sideFace = ({ w }: ConsoleSpec, mirrored = false) => `matrix(${-K} .5 0 ${mirrored ? 1 : -1} ${tenth(w * K)} ${w / 2})`;
+const steps = (from: number, to: number, step: number) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, index) => from + index * step);
 
-/** A drawing of the console's model, so each card shows which Xbox it is. Its light follows the power state. */
-function ConsoleIcon({ kind }: { kind: string }) {
-  const model = consoleModel(kind);
-  return <svg className={`rp-model ${model}`} viewBox="0 0 160 110" aria-hidden="true">
-    {model === 'series-x' ? <>
-      <ellipse cx="80" cy="102" rx="32" ry="4" className="rp-m-shadow" />
-      <path d="M58 20H102V93Q102 99 96 99H64Q58 99 58 93Z" className="rp-m-black" />
-      <ellipse cx="80" cy="20" rx="22" ry="5.5" className="rp-m-black-top" />
-      <ellipse cx="80" cy="20" rx="16" ry="3.4" className="rp-m-vent" />
-      <circle cx="66" cy="31" r="2" className="rp-m-led" />
-    </> : model === 'series-s' ? <>
-      <ellipse cx="80" cy="94" rx="60" ry="4.5" className="rp-m-shadow" />
-      <path d="M36 42H140L126 58H22Z" className="rp-m-white-top" />
-      <path d="M126 58L140 42V72L126 88Z" className="rp-m-white-side" />
-      <rect x="22" y="58" width="104" height="30" rx="2.5" className="rp-m-white-front" />
-      <ellipse cx="104" cy="50" rx="17" ry="5.6" className="rp-m-s-vent" />
-      <ellipse cx="104" cy="50" rx="11" ry="3.4" className="rp-m-s-ring" />
-      <circle cx="33" cy="66" r="2" className="rp-m-led" />
-    </> : model === 'one' ? <>
-      <ellipse cx="78" cy="96" rx="62" ry="4.5" className="rp-m-shadow" />
-      <path d="M30 40H142L128 56H16Z" className="rp-m-black-top" />
-      <path d="M88 40H142L128 56H74Z" className="rp-m-one-vent" />
-      {Array.from({ length: 10 }, (_, index) => <path key={index} d={`M${91 + index * 5.2} 41L${77 + index * 5.2} 55`} className="rp-m-stripe" />)}
-      <path d="M128 56L142 40V72L128 88Z" className="rp-m-black-side" />
-      <rect x="16" y="56" width="112" height="32" rx="2" className="rp-m-black" />
-      <rect x="16" y="56" width="58" height="32" className="rp-m-gloss" />
-      <path d="M22 64H66" className="rp-m-groove" />
-      <circle cx="118" cy="64" r="2.4" className="rp-m-led" />
-    </> : <>
-      <ellipse cx="80" cy="92" rx="60" ry="4" className="rp-m-shadow" />
-      <path d="M34 46H140L128 58H22Z" className={model === 'one-s' ? 'rp-m-white-top' : 'rp-m-black-top'} />
-      <path d={model === 'one-s' ? 'M128 58L140 46V66L128 78Z' : 'M128 58L140 46V68L128 80Z'} className={model === 'one-s' ? 'rp-m-white-side' : 'rp-m-black-side'} />
-      <rect x="22" y="58" width="106" height={model === 'one-s' ? 20 : 22} rx="2" className={model === 'one-s' ? 'rp-m-white-front' : 'rp-m-black'} />
-      {model === 'one-s' ? oneSDots.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r=".9" className="rp-m-dot" />) : <path d="M26 74H124" className="rp-m-groove" />}
-      <rect x="26" y={model === 'one-s' ? 78 : 80} width="98" height="3.5" className="rp-m-foot" />
-      <circle cx="118" cy="66" r="2" className="rp-m-led" />
-    </>}
+/** Each model's vents, slots, ports and power light on its top, front and side (front faces run left to right, bottom up). */
+function consoleFaces(model: ConsoleModel, url: (name: string) => string, lit: boolean): { top: ReactNode; front: ReactNode; side: ReactNode } {
+  const light = (cx: number, cy: number, r: number) => <>
+    <circle cx={cx} cy={cy} r={tenth(r * 1.9)} className="rp-r-button" />
+    <circle cx={cx} cy={cy} r={r} className="rp-r-led" filter={lit ? url('glow') : undefined} />
+  </>;
+  const vent = (cx: number, cy: number, r: number, core: string) => <>
+    <circle cx={cx} cy={cy} r={r + 4} className="rp-r-lip" />
+    <circle cx={cx} cy={cy} r={r} fill={core} />
+    <circle cx={cx} cy={cy} r={r} fill={url('grille')} />
+    <circle cx={cx} cy={cy} r={r} className="rp-r-ring" />
+  </>;
+  switch (model) {
+    case 'series-s': return {
+      top: vent(203, 75.5, 52, 'var(--rp-vent)'),
+      front: <><rect width="275" height="3" className="rp-r-gap" />{light(22, 38, 2.8)}<rect x="38" y="35.5" width="12" height="5" rx="1.5" className="rp-r-port" /><circle cx="254" cy="38" r="3" className="rp-r-button" /></>,
+      side: <rect width="151" height="3" className="rp-r-gap" />,
+    };
+    case 'one': return {
+      top: <><rect x="150" width="183" height="274" fill={url('gloss')} />{steps(12, 138, 7).map(x => <rect key={x} x={x} y="12" width="3.4" height="250" className="rp-r-stripe" />)}</>,
+      front: <><rect x="150" width="183" height="80" fill={url('gloss')} opacity=".5" /><rect x="22" y="50" width="112" height="2.6" rx="1.3" className="rp-r-slot" />{light(298, 46, 3.6)}</>,
+      side: <>{steps(12, 132, 7).map(x => <rect key={x} x={x} y="12" width="3.4" height="56" className="rp-r-stripe" />)}</>,
+    };
+    case 'one-s': return {
+      top: <rect x="14" y="14" width="98" height="202" fill={url('dots')} />,
+      front: <><rect width="295" height="3" className="rp-r-gap" /><rect x="24" y="36" width="122" height="2.4" rx="1.2" className="rp-r-slot" /><circle cx="246" cy="37" r="2.2" className="rp-r-button" />{light(268, 37, 2.6)}</>,
+      side: <rect width="230" height="3" className="rp-r-gap" />,
+    };
+    case 'one-x': return {
+      top: <>{steps(152, 284, 6).map(x => <rect key={x} x={x} y="14" width="3" height="78" className="rp-r-stripe" />)}</>,
+      front: <><rect width="300" height="9" className="rp-r-base" /><rect y="9" width="300" height="1" className="rp-r-crease" /><rect x="24" y="34" width="122" height="2.4" rx="1.2" className="rp-r-slot" /><circle cx="176" cy="35" r="2" className="rp-r-button" />{light(274, 35, 2.5)}</>,
+      side: <><rect width="240" height="9" className="rp-r-base" /><rect y="9" width="240" height="1" className="rp-r-crease" /></>,
+    };
+    default: return {
+      top: vent(75.5, 75.5, 61, url('core')),
+      front: <>{light(22, 279, 3.2)}<rect x="15" y="15" width="13" height="5" rx="1.5" className="rp-r-port" /><circle cx="133" cy="17.5" r="3" className="rp-r-button" /></>,
+      side: null,
+    };
+  }
+}
+
+type ConsolePower = RemotePlayConsole['power'];
+/** One console drawn to scale in a three-quarter view, standing on the floor at (0, 0) of its group, with a soft reflection when it's big. Its lights follow the power state. */
+function ConsoleShape({ kind, power, large, x = 0, y = 0 }: { kind: string; power: ConsolePower; large: boolean; x?: number; y?: number }) {
+  const uid = `rp${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const id = (name: string) => `${uid}-${name}`, url = (name: string) => `url(#${uid}-${name})`;
+  const model = consoleModel(kind), spec = consoleSpecs[model], { w, d, h } = spec;
+  const faces = consoleFaces(model, url, power !== 'off');
+  const floor = [at(0, 0, 0), at(w, 0, 0), at(w, d, 0), at(0, d, 0)].join(' ');
+  const sides = (mirrored: boolean) => <>
+    <g transform={frontFace(spec, mirrored)} mask={mirrored ? url('fade') : undefined}><rect width={w} height={h} fill={url('front')} />{faces.front}</g>
+    <g transform={sideFace(spec, mirrored)} mask={mirrored ? url('fade') : undefined}><rect width={d} height={h} fill={url('side')} />{faces.side}</g>
+  </>;
+  return <g className={`rp-shape ${model} ${spec.tone} ${power}`} transform={x || y ? `translate(${x} ${y})` : undefined}>
+    <defs>
+      <linearGradient id={id('top')} x1="0" y1="0" x2="1" y2="1"><stop offset="0" className="rp-r-top-a" /><stop offset="1" className="rp-r-top-b" /></linearGradient>
+      <linearGradient id={id('front')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" className="rp-r-front-b" /><stop offset="1" className="rp-r-front-a" /></linearGradient>
+      <linearGradient id={id('side')} x1="0" y1="0" x2="1" y2="0"><stop offset="0" className="rp-r-side-a" /><stop offset="1" className="rp-r-side-b" /></linearGradient>
+      <linearGradient id={id('gloss')} x1="0" y1="0" x2="1" y2="1"><stop offset="0" className="rp-r-gloss-a" /><stop offset=".45" className="rp-r-gloss-b" /><stop offset="1" className="rp-r-gloss-c" /></linearGradient>
+      <radialGradient id={id('core')}><stop offset="0" className="rp-r-core-a" /><stop offset=".72" className="rp-r-core-b" /><stop offset="1" className="rp-r-core-c" /></radialGradient>
+      <pattern id={id('grille')} width="4.6" height="4.6" patternUnits="userSpaceOnUse"><path d="M0 0h4.6v4.6H0zM1 2.3a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0z" fillRule="evenodd" className="rp-r-grille" /></pattern>
+      <pattern id={id('dots')} width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.7" className="rp-r-dot" /></pattern>
+      <linearGradient id={id('fade-fill')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" className="rp-r-fade-a" /><stop offset=".6" className="rp-r-fade-b" /></linearGradient>
+      <mask id={id('fade')} maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill={url('fade-fill')} /></mask>
+      <filter id={id('soft')} x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation={large ? 12 : 5} /></filter>
+      <filter id={id('contact')} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation={large ? 3 : 1.5} /></filter>
+      <filter id={id('glow')} x="-300%" y="-300%" width="700%" height="700%"><feGaussianBlur stdDeviation="2.4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+    </defs>
+    <g transform={`translate(${tenth(-(w - d) * K / 2)} ${-(w + d) / 2})`}>
+      <polygon points={floor} className="rp-r-shadow" filter={url('soft')} transform="translate(0 7)" />
+      <polygon points={floor} className="rp-r-contact" filter={url('contact')} />
+      {large ? sides(true) : null}
+      {sides(false)}
+      <g transform={topFace(spec)}><rect width={w} height={d} fill={url('top')} />{faces.top}</g>
+      <polyline points={[at(0, d, h), at(w, d, h), at(w, 0, h)].join(' ')} className="rp-r-edge" />
+      <polyline points={[at(w, d, 0), at(w, d, h)].join(' ')} className="rp-r-edge rim" />
+    </g>
+  </g>;
+}
+
+/** A console on its own: small for the picker, or big on the stage with room for its reflection. */
+function ConsoleRender({ kind, power, large = false }: { kind: string; power: ConsolePower; large?: boolean }) {
+  const { w, d, h } = consoleSpecs[consoleModel(kind)];
+  const half = (w + d) * K / 2, height = h + (w + d) / 2;
+  // Big drawings get a frame of at least the same size, so a flat console stays in proportion with a tall one.
+  const bigWidth = Math.max(2 * half + 120, 560), bigHeight = Math.max(height + 130, 470);
+  const frame = large ? [-bigWidth / 2, 120 - bigHeight, bigWidth, bigHeight] : [-half - 14, -height - 10, 2 * half + 28, height + 28];
+  return <svg className={`rp-render ${consoleModel(kind)} ${power}`} viewBox={frame.map(Math.round).join(' ')} preserveAspectRatio={large ? 'xMidYMax meet' : 'xMidYMid meet'} aria-hidden="true">
+    <ConsoleShape kind={kind} power={power} large={large} />
   </svg>;
 }
 
-const powerLabel: Record<RemotePlayConsole['power'], string> = { on: 'On', sleeping: 'Sleeping', off: 'Off · turn it on or choose Sleep', unknown: 'Ready' };
+/** A Series X and a Series S side by side, to the same scale, for the signed-out stage. */
+function ConsoleLineup() {
+  return <svg className="rp-render lineup" viewBox="-345 -490 680 660" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <ConsoleShape kind="Xbox Series X" power="on" large x={178} y={-12} />
+    <ConsoleShape kind="Xbox Series S" power="unknown" large x={-140} y={30} />
+  </svg>;
+}
 
 function RemoteStage({ live }: { live: Live }) {
   const stage = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null), back = useRef<HTMLButtonElement>(null);

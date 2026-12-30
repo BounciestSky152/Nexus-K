@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import type { LauncherChannel, LauncherUpdate } from '../shared/types.js';
 import { isNewerVersion } from '../shared/utils.js';
+import { NEXUS_K_REPOSITORY, isReleaseDownload } from './github-release.js';
 
-const REPO = 'BounciestSky152/xodus-nexus-k';
+const REPO = NEXUS_K_REPOSITORY;
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 // Installers keep the old name on their second line: launchers already installed check for it before they
 // install an update, so it has to stay even though the app is now called Nexus K.
@@ -23,9 +24,6 @@ export type RunInstaller = (file: string) => Promise<void>;
 export const installerName = (version: string) => `Xodus-Nexus-K-${version}-x86_64.sh`;
 export const defaultInstallRoot = () => path.join(os.homedir(), '.local', 'opt', 'xodus-nexus-k');
 
-function assetUrl(url: string, tag: string, name: string): boolean {
-  return url === `https://github.com/${REPO}/releases/download/${tag}/${name}`;
-}
 /** Valid launcher releases newer than current, newest first. Chaos also takes prereleases. */
 function launcherReleases(releases: Release[], current: string, prereleases: boolean): LauncherCandidate[] {
   // A "(bridge)" release only exists to move launchers that predate four-part
@@ -38,8 +36,8 @@ function launcherReleases(releases: Release[], current: string, prereleases: boo
     const name = installerName(r.tag_name.slice(1));
     const installer = r.assets?.find(a => a.name === name);
     const checksum = r.assets?.find(a => a.name === `${name}.sha512sum`);
-    if (!installer || !checksum || !assetUrl(installer.browser_download_url, r.tag_name, installer.name) ||
-        !assetUrl(checksum.browser_download_url, r.tag_name, checksum.name) ||
+    if (!installer || !checksum || !isReleaseDownload(installer.browser_download_url, REPO, r.tag_name, installer.name) ||
+        !isReleaseDownload(checksum.browser_download_url, REPO, r.tag_name, checksum.name) ||
         !Number.isSafeInteger(installer.size) || installer.size < 64 || installer.size > 1024 ** 3 ||
         !Number.isSafeInteger(checksum.size) || checksum.size < 1 || checksum.size > 4096) continue;
     const published = Date.parse(r.published_at ?? '');

@@ -26,6 +26,12 @@ describe('Experimental runtime channel', () => {
     bad.assets[0].browser_download_url = 'https://evil.example/runtime.tar.xz';
     expect(pickExperimentalRuntime([bad], 'domsvoboda/nexus-runtime')).toBeUndefined();
   });
+  it('follows a repository renamed on the same account', () => {
+    const renamed = release('runtime-11.0-experimental-20261230-geeeeeee5', '2026-12-30T00:00:00Z');
+    expect(pickExperimentalRuntime([renamed], 'domsvoboda/xodus-nexus-runtime')?.version).toBe('runtime-11.0-experimental-20261230-geeeeeee5');
+    expect(pickExperimentalRuntime([renamed], 'Domsvoboda/Nexus-Runtime')?.version).toBe('runtime-11.0-experimental-20261230-geeeeeee5');
+    expect(pickExperimentalRuntime([renamed], 'someone-else/nexus-runtime')).toBeUndefined();
+  });
   it('only accepts files hosted on the repository being read', () => {
     const upstream = release('runtime-11.0-experimental-20261219-gddddddd4', '2026-12-19T00:00:00Z');
     expect(pickExperimentalRuntime([upstream])).toBeUndefined();

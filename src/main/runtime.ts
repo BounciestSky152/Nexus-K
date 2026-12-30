@@ -6,14 +6,15 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { RuntimeChannel, RuntimeStatus } from '../shared/types.js';
 import { run } from './process.js';
+import { NEXUS_K_REPOSITORY, isReleaseDownload } from './github-release.js';
 
 const REPOSITORY = 'xodus-gaming/Proton';
 const BRANCH = 'xodus/bleeding-edge';
 const REPOSITORY_URL = 'https://github.com/xodus-gaming/Proton.git';
 /** Stable runtime releases: Nexus K's own first, then the original Xodus Nexus ones. */
-export const STABLE_REPOSITORIES = ['BounciestSky152/xodus-nexus-k', 'domsvoboda/xodus-nexus'] as const;
+export const STABLE_REPOSITORIES = [NEXUS_K_REPOSITORY, 'domsvoboda/xodus-nexus'] as const;
 /** Repositories whose GitHub prereleases form the Experimental channel: Nexus K's own builds first, then upstream's. */
-export const EXPERIMENTAL_REPOSITORIES = ['BounciestSky152/xodus-nexus-k', 'domsvoboda/nexus-runtime'] as const;
+export const EXPERIMENTAL_REPOSITORIES = [NEXUS_K_REPOSITORY, 'domsvoboda/nexus-runtime'] as const;
 
 type StableRuntime = { version: string; archive: { name: string; url: string }; checksum: { name: string; url: string } };
 type GithubRelease = { tag_name?: unknown; published_at?: unknown; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: unknown; browser_download_url?: unknown }> };
@@ -24,9 +25,8 @@ export function pickExperimentalRuntime(releases: GithubRelease[], repository: s
     if (release.draft || release.prerelease !== true) continue;
     const tag = typeof release.tag_name === 'string' ? release.tag_name : '';
     if (!/^runtime-[A-Za-z0-9._-]+-g[a-f0-9]{8,40}$/.test(tag) || tag.includes('..')) continue;
-    const base = `https://github.com/${repository}/releases/download/${tag}/`;
     const assets = (release.assets ?? []).map(asset => ({ name: typeof asset.name === 'string' ? asset.name : '', url: typeof asset.browser_download_url === 'string' ? asset.browser_download_url : '' }))
-      .filter(asset => asset.url === base + asset.name);
+      .filter(asset => isReleaseDownload(asset.url, repository, tag, asset.name));
     const archives = assets.filter(asset => /^nexus-runtime-[0-9][A-Za-z0-9._-]*-g[a-f0-9]{8,40}-x86_64\.tar\.xz$/.test(asset.name));
     if (archives.length !== 1) continue;
     const archive = archives[0];

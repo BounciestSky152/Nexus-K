@@ -6,7 +6,7 @@
 
 **A console-style launcher for your Microsoft Store and Game Pass PC games on Linux, with more freedom and tweaks.**
 
-[![CI](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml)
+[![CI](https://github.com/BounciestSky152/Nexus-K/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/Nexus-K/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![Nexus K Home](docs/screenshots/home.jpg)
@@ -24,12 +24,14 @@ and adds the changes below.
 > [!NOTE]
 > This is an unofficial fork. It is not made by, or supported by, the Xodus or
 > Xodus Nexus developers, and it is not affiliated with Microsoft or Xbox.
-> Please report problems [here](https://github.com/BounciestSky152/xodus-nexus-k/issues),
+> Please report problems [here](https://github.com/BounciestSky152/Nexus-K/issues),
 > not upstream.
 >
-> Nexus K used to be called Xodus Nexus K. The GitHub repository, the installer file,
-> the install folder and the `xodus-nexus-k` command keep the old name, so existing
-> installs keep updating.
+> Nexus K used to be called Xodus Nexus K. The installer file, the install folder and
+> the `xodus-nexus-k` command keep the old name, so existing installs keep working.
+> Version 0.0.49.81 and older stopped finding updates when this repository was renamed:
+> install a newer release once from the [releases page](https://github.com/BounciestSky152/Nexus-K/releases),
+> and updates work in the app again.
 
 ## What Nexus K adds
 
@@ -157,7 +159,7 @@ Gaming Mode. Mouse and keyboard still work.
 ## Install
 
 Download `Xodus-Nexus-K-<version>-x86_64.sh` from the
-[releases page](https://github.com/BounciestSky152/xodus-nexus-k/releases) and run it:
+[releases page](https://github.com/BounciestSky152/Nexus-K/releases) and run it:
 
 ```sh
 sh Xodus-Nexus-K-*-x86_64.sh
@@ -169,7 +171,7 @@ the `xodus-nexus-k` command. No AppImage or FUSE needed, and no root.
 Or let the install script find the latest release, verify it and install it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BounciestSky152/xodus-nexus-k/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/BounciestSky152/Nexus-K/main/scripts/install.sh | bash
 ```
 
 ### Updates
@@ -186,8 +188,8 @@ Every version bump on `main` publishes a release automatically.
 You need x86_64 Linux, Git, xz and Node.js 24.
 
 ```sh
-git clone https://github.com/BounciestSky152/xodus-nexus-k.git
-cd xodus-nexus-k
+git clone https://github.com/BounciestSky152/Nexus-K.git
+cd Nexus-K
 npm ci
 npm run dist        # writes release/Xodus-Nexus-K-<version>-x86_64.sh
 ```

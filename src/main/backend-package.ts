@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { NEXUS_K_REPOSITORY } from './github-release.js';
 
 // Upstream stopped publishing backends at 0.2.14. Nexus K builds the same recipe plus its own
 // patches (party visibility) and publishes backend-v* releases from this repository.
-export const BACKEND_REPOSITORY = 'BounciestSky152/xodus-nexus-k';
+export const BACKEND_REPOSITORY = NEXUS_K_REPOSITORY;
 export const backendAssets = fileURLToPath(new URL('../../assets/', import.meta.url));
 const lockBytes = readFileSync(new URL('../../assets/backend-source.lock.json', import.meta.url));
 export const backendLock = JSON.parse(lockBytes.toString()) as {

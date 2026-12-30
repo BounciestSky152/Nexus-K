@@ -80,6 +80,16 @@ describe('.sh launcher updater', () => {
     updater.setChannel('stable', false);
   });
 
+  it('follows the repository when it is renamed, but only on the same account', () => {
+    const moved = (repository: string) => {
+      const renamed = release('0.0.49.82');
+      for (const asset of renamed.assets) asset.browser_download_url = asset.browser_download_url.replace('BounciestSky152/xodus-nexus-k', repository);
+      return renamed;
+    };
+    expect(launcherCandidate([moved('BounciestSky152/Nexus-K')], '0.0.49.81', 'chaos')?.version).toBe('0.0.49.82');
+    expect(launcherCandidate([moved('bounciestsky152/nexus-k')], '0.0.49.81', 'chaos')?.version).toBe('0.0.49.82');
+    expect(launcherCandidate([moved('someone-else/Nexus-K')], '0.0.49.81', 'chaos')).toBeUndefined();
+  });
   it('ignores backend/runtime tags, prereleases, AppImage-only and foreign assets', () => {
     expect(launcherCandidate([{ ...release('9.0.0'), tag_name: 'backend-v9.0.0' }, { ...release('8.0.0'), prerelease: true }, release('0.2.3'), release('0.2.4')], '0.2.2')?.version).toBe('0.2.4');
     expect(launcherCandidate([release()], '0.2.3')).toBeUndefined();

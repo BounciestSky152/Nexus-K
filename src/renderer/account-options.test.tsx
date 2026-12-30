@@ -15,7 +15,7 @@ describe('account sign-in options', () => {
   it('offers a separate player, the sign-in language and removing the device', () => {
     const html = render(data => { data.auth.stored = true; data.auth.username = 'store@example.com'; Object.assign(data.backend.capabilities, { playerAccount: true, loginLocale: true, logoutDevice: true }); data.settings.signInLocale = 'de-DE'; });
     expect(html).toContain('Sign in a player'); expect(html).not.toContain('Use Store account');
-    expect(html).toContain('Match system'); expect(html).toMatch(/<option value="de-DE" selected="">Deutsch<\/option>/);
+    expect(html).toContain('aria-label="Sign-in language: Deutsch"'); expect(html).toContain('<span>Deutsch</span>'); expect(html).not.toContain('<select');
     expect(html).toContain('Remove device');
   });
   it('names the player and keeps the Store account as the owner of the games', () => {

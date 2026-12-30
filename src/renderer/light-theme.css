@@ -61,7 +61,7 @@
 :root[data-theme="light"] .catalog-install-box input { border: 1px solid #bec2c7; background: #e0e3e5; }
 :root[data-theme="light"] .catalog-install-box > small { color: #60666b; }
 :root[data-theme="light"] .library-filters label { color: #333940; }
-:root[data-theme="light"] .library-filters select, :root[data-theme="light"] .library-filters input, :root[data-theme="light"] .catalog-sort select, :root[data-theme="light"] .account-option select { background: #f0f1f3; color: #0a0b0c; border: 1px solid #bbbfc7; }
+:root[data-theme="light"] .library-filters select, :root[data-theme="light"] .library-filters input, :root[data-theme="light"] .catalog-sort select { background: #f0f1f3; color: #0a0b0c; border: 1px solid #bbbfc7; }
 :root[data-theme="light"] .catalog-sort { color: #333940; }
 :root[data-theme="light"] .library-license { color: #333940; }
 :root[data-theme="light"] .account-library-note { color: #4e5358; }

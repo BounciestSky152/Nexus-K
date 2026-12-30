@@ -2,6 +2,7 @@ import { FolderLock, KeyRound, Languages, MonitorX, UserRound } from 'lucide-rea
 import type { ReactNode } from 'react';
 import type { AppSnapshot, Settings } from '../shared/types';
 import { signInLocales } from '../shared/sign-in-locale';
+import { ChoicePicker } from './ChoicePicker';
 import { useConfirmation } from './Confirmation';
 
 type Invoke = (name: string, fn: () => Promise<unknown>, success?: string) => unknown;
@@ -37,10 +38,8 @@ export function AccountOptions({ data, invoke }: { data: AppSnapshot; invoke: In
       {auth.player ? <button className="secondary" disabled={busy} onClick={() => invoke('logout-player', () => window.launcher.logout({ player: true }), 'Playing as the Store account again.')}>Use Store account</button> : null}
     </OptionRow> : null}
     {caps.loginLocale ? <OptionRow icon={<Languages />} title="Sign-in language" detail="The language of Microsoft's sign-in pages.">
-      <select aria-label="Sign-in language" value={data.settings.signInLocale ?? ''} disabled={busy} onChange={event => invoke('sign-in-locale', () => window.launcher.updateSettings({ signInLocale: event.target.value }), 'Sign-in language saved.')}>
-        <option value="">Match system</option>
-        {signInLocales.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
+      <ChoicePicker title="Sign-in language" detail="The language of Microsoft's sign-in pages." value={data.settings.signInLocale ?? ''} choices={[['', 'Match system'], ...signInLocales]} disabled={busy}
+        onChange={value => invoke('sign-in-locale', () => window.launcher.updateSettings({ signInLocale: value }), 'Sign-in language saved.')} />
     </OptionRow> : null}
     {caps.logoutDevice ? <OptionRow icon={<MonitorX />} title="Remove this device" detail="Sign out keeps this PC registered with Microsoft. Removing it signs out every account and deletes that registration too.">
       <button className="secondary danger" disabled={busy} onClick={async () => {

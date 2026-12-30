@@ -115,18 +115,18 @@ export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
     catch (error) { toast({ kind: 'error', message: message(error) }); } finally { setBusy(undefined); }
   }
   if (live) return <RemoteStage live={live} />;
-  const steps = <section className="rp-steps" aria-label="Set up your console">
-    <div className="section-title"><h2>Set up your console</h2></div>
-    <div className="rp-step-grid">
-      <article><span className="rp-icon"><Settings2 /></span><div><small>Step 1</small><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
-      <article><span className="rp-icon"><Power /></span><div><small>Step 2</small><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
-      <article><span className="rp-icon"><Gamepad2 /></span><div><small>While playing</small><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></article>
+  const setup = <section className="rp-setup" aria-label="Set up your console">
+    <h2 className="rp-setup-head">Console setup</h2>
+    <div className="rp-setup-items">
+      <article><span className="rp-icon"><Settings2 /></span><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></article>
+      <article><span className="rp-icon"><Power /></span><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Remote Play can turn your console on.</p></div></article>
+      <article><span className="rp-icon"><Gamepad2 /></span><div><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></article>
     </div>
   </section>;
   if (!account) return <main className="page remote-play-page"><div className="remote-play-loading"><LoaderCircle className="spin" /><span>Loading Remote Play…</span></div></main>;
   const ready = consoles?.filter(item => item.power !== 'off').length ?? 0;
   return <main className="page remote-play-page">
-    <section className="rp-hero">
+    <section className={`rp-hero${account.signedIn ? '' : ' signed-out'}`}>
       <div className="rp-hero-copy">
         <span className="overline">Remote Play</span>
         <h1>Play your Xbox here</h1>
@@ -144,14 +144,18 @@ export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
       <div className="section-title"><h2>Your consoles</h2>{consoles?.length ? <span className="rp-count">{consoles.length === 1 ? '1 console' : `${consoles.length} consoles`} · {ready} ready to play</span> : null}</div>
       {consoles === undefined ? <div className="remote-play-loading"><LoaderCircle className="spin" /><span>Finding your consoles…</span></div>
         : consoles.length ? <div className="rp-consoles">{consoles.map(item => <article className={`rp-console ${item.power}`} key={item.id}>
-          <ConsoleTower />
-          <div className="rp-console-copy"><h3>{item.name}</h3><p>{item.kind}</p><span className={`rp-power ${item.power}`}>{powerLabel[item.power]}</span></div>
-          <button className="primary" disabled={item.power === 'off'} onClick={() => startStream(item)}><Gamepad2 />{item.power === 'sleeping' ? 'Wake and play' : 'Play'}</button>
+          <div className="rp-console-stage"><ConsoleIcon kind={item.kind} /></div>
+          <div className="rp-console-body">
+            <h3>{item.name}</h3>
+            <p className="rp-console-kind">{item.kind}</p>
+            <span className={`rp-power ${item.power}`}>{powerLabel[item.power]}</span>
+            <button className="primary" disabled={item.power === 'off'} onClick={() => startStream(item)}><Gamepad2 />{item.power === 'sleeping' ? 'Wake and play' : 'Play'}</button>
+          </div>
         </article>)}</div>
         : <div className="rp-empty"><span className="rp-icon"><MonitorPlay /></span><div><h3>No consoles found</h3><p>Sign in to your Xbox with this account and turn on remote features, then refresh.</p></div>
           <button className="secondary" disabled={Boolean(busy)} onClick={() => void refresh()}><RefreshCw />Refresh</button></div>}
     </section> : null}
-    {steps}
+    {setup}
   </main>;
 }
 
@@ -183,14 +187,56 @@ function RemotePlayArt() {
   </svg>;
 }
 
-/** A small console tower for each console card. Its top vent lights up when the console is on or asleep. */
-function ConsoleTower() {
-  return <svg className="rp-tower" viewBox="0 0 64 92" aria-hidden="true">
-    <ellipse cx="32" cy="88" rx="22" ry="3" className="rp-tower-shadow" />
-    <path d="M14 14H50V80Q50 86 44 86H20Q14 86 14 80Z" className="rp-tower-body" />
-    <ellipse cx="32" cy="14" rx="18" ry="4.5" className="rp-tower-top" />
-    <ellipse cx="32" cy="14" rx="13" ry="2.8" className="rp-tower-vent" />
-    <circle cx="21" cy="24" r="1.7" className="rp-tower-led" />
+export type ConsoleModel = 'series-x' | 'series-s' | 'one' | 'one-s' | 'one-x';
+/** Which drawing a console gets, from the model name Remote Play reports ("Xbox Series S", "Xbox One X"...). */
+export function consoleModel(kind: string): ConsoleModel {
+  const name = kind.toLowerCase();
+  if (name.includes('series s')) return 'series-s';
+  if (name.includes('one x')) return 'one-x';
+  if (name.includes('one s')) return 'one-s';
+  if (name.includes('one')) return 'one';
+  return 'series-x';
+}
+
+const oneSDots = [0, 1, 2].flatMap(row => Array.from({ length: 9 }, (_, column) => [80 + column * 5.5 + 9 - row * 3.5, 49 + row * 3.5] as const));
+
+/** A drawing of the console's model, so each card shows which Xbox it is. Its light follows the power state. */
+function ConsoleIcon({ kind }: { kind: string }) {
+  const model = consoleModel(kind);
+  return <svg className={`rp-model ${model}`} viewBox="0 0 160 110" aria-hidden="true">
+    {model === 'series-x' ? <>
+      <ellipse cx="80" cy="102" rx="32" ry="4" className="rp-m-shadow" />
+      <path d="M58 20H102V93Q102 99 96 99H64Q58 99 58 93Z" className="rp-m-black" />
+      <ellipse cx="80" cy="20" rx="22" ry="5.5" className="rp-m-black-top" />
+      <ellipse cx="80" cy="20" rx="16" ry="3.4" className="rp-m-vent" />
+      <circle cx="66" cy="31" r="2" className="rp-m-led" />
+    </> : model === 'series-s' ? <>
+      <ellipse cx="80" cy="94" rx="60" ry="4.5" className="rp-m-shadow" />
+      <path d="M36 42H140L126 58H22Z" className="rp-m-white-top" />
+      <path d="M126 58L140 42V72L126 88Z" className="rp-m-white-side" />
+      <rect x="22" y="58" width="104" height="30" rx="2.5" className="rp-m-white-front" />
+      <ellipse cx="104" cy="50" rx="17" ry="5.6" className="rp-m-s-vent" />
+      <ellipse cx="104" cy="50" rx="11" ry="3.4" className="rp-m-s-ring" />
+      <circle cx="33" cy="66" r="2" className="rp-m-led" />
+    </> : model === 'one' ? <>
+      <ellipse cx="78" cy="96" rx="62" ry="4.5" className="rp-m-shadow" />
+      <path d="M30 40H142L128 56H16Z" className="rp-m-black-top" />
+      <path d="M88 40H142L128 56H74Z" className="rp-m-one-vent" />
+      {Array.from({ length: 10 }, (_, index) => <path key={index} d={`M${91 + index * 5.2} 41L${77 + index * 5.2} 55`} className="rp-m-stripe" />)}
+      <path d="M128 56L142 40V72L128 88Z" className="rp-m-black-side" />
+      <rect x="16" y="56" width="112" height="32" rx="2" className="rp-m-black" />
+      <rect x="16" y="56" width="58" height="32" className="rp-m-gloss" />
+      <path d="M22 64H66" className="rp-m-groove" />
+      <circle cx="118" cy="64" r="2.4" className="rp-m-led" />
+    </> : <>
+      <ellipse cx="80" cy="92" rx="60" ry="4" className="rp-m-shadow" />
+      <path d="M34 46H140L128 58H22Z" className={model === 'one-s' ? 'rp-m-white-top' : 'rp-m-black-top'} />
+      <path d={model === 'one-s' ? 'M128 58L140 46V66L128 78Z' : 'M128 58L140 46V68L128 80Z'} className={model === 'one-s' ? 'rp-m-white-side' : 'rp-m-black-side'} />
+      <rect x="22" y="58" width="106" height={model === 'one-s' ? 20 : 22} rx="2" className={model === 'one-s' ? 'rp-m-white-front' : 'rp-m-black'} />
+      {model === 'one-s' ? oneSDots.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r=".9" className="rp-m-dot" />) : <path d="M26 74H124" className="rp-m-groove" />}
+      <rect x="26" y={model === 'one-s' ? 78 : 80} width="98" height="3.5" className="rp-m-foot" />
+      <circle cx="118" cy="66" r="2" className="rp-m-led" />
+    </>}
   </svg>;
 }
 

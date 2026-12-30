@@ -76,6 +76,7 @@
 :root[data-theme="light"] .catalog-card-install { border: 1px solid rgba(20, 24, 31, 0.144); background: #f7f7f8; }
 :root[data-theme="light"] .catalog-loading { border: 1px dashed #c3c7cb; }
 :root[data-theme="light"] .catalog-empty { border: 1px dashed #c3c7cb; }
+:root[data-theme="light"] .home-gamepass .catalog-empty { border: 1px solid var(--line); }
 :root[data-theme="light"] .catalog-empty > svg { color: #5d6268; }
 :root[data-theme="light"] .manual-install { background: #eaecee; }
 :root[data-theme="light"] .manual-install label { color: #27292d; }

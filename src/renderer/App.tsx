@@ -9,7 +9,7 @@ import { TouchKeyboard } from './TouchKeyboard';
 import { layouts, padCommand, saveLayout, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
-import { ArrowDownToLine, Info, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow } from 'lucide-react';
+import { ArrowDownToLine, Info, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow, Cloud, LayoutGrid } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
 import { currentGamePassTier, gamePassTierLabels, gamePassTierRank, gamePassTiers, planIncludes, subscriptionBadge } from '../shared/subscription';
@@ -500,65 +500,67 @@ function useGameLaunchOptions(game: Game | undefined, data: AppSnapshot): GameLa
   return options;
 }
 
-/** A friendly line for the top of Home, by the local time of day. */
-export function homeGreeting(now = new Date()): string {
-  const hour = now.getHours();
-  return hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-}
-
 export function HomePage({ data, go, action, openProduct, openGame }: {
   data: AppSnapshot; go: (page: Page) => void; action: (fn: () => Promise<unknown>, success?: string) => void; openProduct?: (product: CatalogProduct) => void; openGame?: (id: string) => void;
 }) {
   const recentInstalled = recentlyInstalledGames(data.games, data.downloads);
   const gamePass = useRecentGamePassShelf();
-  // Jump back in: the most recent games; choosing one puts it on the stage.
-  const recent = data.games.slice(0, 5);
+  // Jump back in: the most recent games; choosing one puts it in the spotlight.
+  const recent = data.games.slice(0, 8);
   const [pick, setPick] = useState<string>();
   const featured = recent.find((game) => game.id === pick) ?? recent[0];
   const canPlay = Boolean(featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
   const launchOptions = useGameLaunchOptions(featured, data);
   const primary = useRef<HTMLButtonElement>(null);
   const shelf = useRef<HTMLDivElement>(null);
-  const columns = Math.max(1, Math.min(recentInstalled.length, useFitColumns(shelf, 150, [recentInstalled.length > 0])));
-  const name = data.auth.stored ? data.auth.gamertag ?? data.auth.username : undefined;
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  // As many columns as fit, like the Game Pass row under it, so both rows' cards are the same size.
+  const columns = useFitColumns(shelf, 150, [recentInstalled.length > 0]);
   // Focus (mouse, keyboard or controller) picks a game; clicking the picked game moves on to its Play button.
   const choose = (game: Game, toPlay = false) => {
     setPick(game.id);
     if (toPlay) requestAnimationFrame(() => primary.current?.focus());
   };
   const open = (game: Game) => openGame ? openGame(game.id) : go('library');
-  // Wide Store art first; a small package logo is never stretched across the stage.
+  // Wide Store art first; a small package logo is never stretched across the stage. Box art alone is
+  // blurred into a backdrop and shown sharp beside the title instead.
   const art = featured ? [featured.heroUrl, featured.coverUrl] : [];
   const artTitle = featured?.title ?? 'Nexus K';
+  const boxOnly = Boolean(featured && !featured.heroUrl && featured.coverUrl);
+  const state = featured?.installState === 'ready' ? 'Ready' : featured?.installState === 'incomplete' ? 'Incomplete' : 'Imported';
+  const note = featured ? featured.installMessage ?? (canPlay ? undefined : 'Finish setting up Nexus K to play it.')
+    : 'Import an existing Xodus installation, or install a game you own from the Store.';
 
   return <main className="page home-page">
-    <header className="hm-greeting"><h1>{homeGreeting()}{name ? `, ${name}` : ''}</h1><span>{today}</span></header>
-
-    <section className="hm-stage" aria-label={featured ? `Featured: ${featured.title}` : 'Welcome'}>
+    <section className={`hm-stage${boxOnly ? ' box-art' : ''}${featured ? '' : ' welcome'}`} aria-label={featured ? `Featured: ${featured.title}` : 'Welcome'}>
       <div className="hm-stage-glow" aria-hidden="true"><GameArt key={featured?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
       <div className="hm-stage-art" aria-hidden="true"><GameArt key={featured?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
       <div className="hm-stage-copy">
-        <span className="overline">{featured ? featured.installState === 'ready' ? 'Jump back in' : 'Almost ready' : 'Welcome to Nexus K'}</span>
-        <h2 className="hm-title">{featured?.title ?? 'Your PC games, brought together.'}</h2>
-        {featured ? <div className="hm-meta"><StatePill game={featured} /><span>{featured.publisher ?? (featured.storeId ? 'Microsoft Store' : 'Local import')}</span>{launchOptions?.cloudSaves ? <span>Cloud saves</span> : null}</div> : null}
-        <p className="hm-note">{featured
-          ? featured.installMessage ?? (canPlay ? 'Ready to play from your library.' : 'Finish setting up Nexus K to play it.')
-          : 'Import an existing Xodus installation, or install a game you own from the Store.'}</p>
-        <div className="button-row">
-          {featured && canPlay
-            ? <button ref={primary} className="primary hm-play" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
-            : <button ref={primary} className="primary hm-play" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
-          {featured
-            ? <button className="secondary hm-glass" onClick={() => open(featured)}><Info />Game details</button>
-            : <button className="secondary hm-glass" onClick={() => go('store')}><Store />Browse the Store</button>}
+        <div className="hm-spot" key={featured?.id}>
+          <span className="overline">{featured ? featured.installState === 'ready' ? 'Jump back in' : 'Almost ready' : 'Welcome to Nexus K'}</span>
+          <h1 className="hm-title">{featured?.title ?? 'Your PC games, brought together.'}</h1>
+          {featured ? <div className="hm-meta">
+            <span className={`hm-state ${featured.installState}`}>{featured.installState === 'ready' ? <Check /> : <CircleAlert />}{state}</span>
+            <span>{featured.publisher ?? (featured.storeId ? 'Microsoft Store' : 'Local import')}</span>
+            {launchOptions?.cloudSaves ? <span><Cloud />Cloud saves</span> : null}
+          </div> : null}
+          {note ? <p className="hm-note">{note}</p> : null}
+          <div className="button-row">
+            {featured && canPlay
+              ? <button ref={primary} className="primary hm-play" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
+              : <button ref={primary} className="primary hm-play" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
+            {featured
+              ? <button className="secondary hm-glass" onClick={() => open(featured)}><Info />Game details</button>
+              : <button className="secondary hm-glass" onClick={() => go('store')}><Store />Browse the Store</button>}
+          </div>
         </div>
       </div>
-      {recent.length > 1 ? <div className="hm-jump" role="group" aria-label="Recent games">
-        {recent.map((game) => <button key={game.id} className={`hm-jump-tile${game.id === featured?.id ? ' selected' : ''}`} aria-pressed={game.id === featured?.id} aria-label={game.title} title={game.title}
+      {boxOnly && featured ? <div className="hm-stage-box" key={featured.id} aria-hidden="true"><GameArt sources={[featured.coverUrl]} title={featured.title} kind="poster" /></div> : null}
+      {recent.length > 1 ? <div className="hm-rail" role="group" aria-label="Recent games">
+        {recent.map((game) => <button key={game.id} className={`hm-rail-tile${game.id === featured?.id ? ' selected' : ''}`} aria-pressed={game.id === featured?.id} aria-label={game.title} title={game.title}
           data-gamepad-key={`home-jump:${game.id}`} onFocus={() => choose(game)} onClick={() => choose(game, true)}>
           <GameArt sources={[game.coverUrl, game.coverDataUrl]} title={game.title} kind="poster" />
         </button>)}
+        <button className="hm-rail-more" data-gamepad-key="home-jump:library" onClick={() => go('library')}><LayoutGrid /><span>All games</span></button>
       </div> : null}
     </section>
 

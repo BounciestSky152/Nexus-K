@@ -176,40 +176,59 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .page-header p { margin: 0; color: var(--muted); font-size: 12px; }
 .overline { color: #c7c9cc; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
 
-/* Home: a greeting, a stage whose art follows the chosen recent game, glance cards and one-row shelves. */
-.hm-greeting { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 18px; }
-.hm-greeting h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.03em; }
-.hm-greeting span { color: var(--muted); font-size: 13px; }
-.hm-stage { position: relative; isolation: isolate; min-height: 430px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px; padding: 40px 34px 30px; border-radius: 16px; color: #f5f6f7; }
-.hm-stage-glow { position: absolute; inset: 24px 5% -22px; z-index: -3; filter: blur(46px) saturate(1.4); opacity: .45; pointer-events: none; }
-.hm-stage-art { position: absolute; inset: 0; z-index: -2; overflow: hidden; border-radius: inherit; background: #15181c; box-shadow: 0 18px 46px rgba(0,0,0,.32), inset 0 0 0 1px rgba(255,255,255,.07); }
-.hm-stage-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9,11,14,.94) 0%, rgba(9,11,14,.8) 30%, rgba(9,11,14,.25) 64%, rgba(9,11,14,.06) 100%), linear-gradient(0deg, rgba(9,11,14,.8) 0%, transparent 48%); }
-:is(.hm-stage-glow, .hm-stage-art) > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%; }
+/* Home: a full-bleed spotlight on the chosen recent game, its art fading into the page, a rail of recent
+   games under it, then glance cards and one-row shelves. */
+.home-page { max-width: none; overflow-x: clip; }
+.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(84px, 6.4vw, 112px); position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: clamp(480px, 68vh, 700px);
+  margin: calc(var(--hm-pad-top) * -1) calc(var(--hm-pad-x) * -1) 0; padding: var(--hm-pad-top) var(--hm-pad-x) 26px; }
+.hm-stage-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  mask-image: linear-gradient(90deg, rgba(0,0,0,.14) 0%, rgba(0,0,0,.5) 30%, #000 62%), linear-gradient(180deg, #000 0%, #000 44%, transparent 97%); mask-composite: intersect; }
+.hm-stage-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,12,15,.5), transparent 58%); }
+:is(.hm-stage-glow, .hm-stage-art) > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 66% 24%; }
 .hm-stage-art > * { animation: hm-art-in .3s ease both; }
 @keyframes hm-art-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
-.hm-stage-copy { min-width: 0; max-width: 600px; display: grid; justify-items: start; gap: 10px; }
+/* The art's colours, blurred into a glow that reaches past the stage. */
+.hm-stage-glow { position: absolute; inset: 0 0 -30%; z-index: -2; pointer-events: none; filter: blur(70px) saturate(1.5); opacity: .34; mask-image: radial-gradient(75% 70% at 68% 38%, #000 30%, transparent 78%); }
+.hm-stage-copy { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; max-width: min(680px, 60%); }
+.hm-spot { display: grid; justify-items: start; gap: 14px; animation: hm-copy-in .24s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes hm-copy-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 :root :is(.home-page .hm-stage, .remote-play-page .rp-stage) .overline { display: inline-flex; align-items: center; gap: 8px; color: var(--green-hover); text-transform: uppercase; }
 :is(.hm-stage, .rp-stage) .overline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(var(--accent-rgb), .8); }
-.hm-title { margin: 0; font-size: clamp(32px, 3.6vw, 54px); line-height: 1.04; letter-spacing: -.035em; font-weight: 750; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-shadow: 0 2px 24px rgba(0,0,0,.35); }
-.hm-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.hm-meta > span:not(.state-pill) { padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.13); color: #eef0f2; font-size: 11px; font-weight: 600; backdrop-filter: blur(8px); }
-/* The stage is dark in both themes, so its state badge uses the colours that read on dark art. */
-:root .hm-stage .state-pill { padding: 5px 10px; border-radius: 999px; font-size: 10px; color: var(--green-hover); background: rgba(0,0,0,.45); }
-:root .hm-stage .state-pill:is(.incomplete, .offline) { color: #e1b653; }
-:root .hm-stage .state-pill.imported { color: #d0d4d8; }
-.hm-note { margin: 2px 0 8px; max-width: 520px; color: rgba(240,242,245,.8); font-size: 14px; line-height: 1.5; }
-.hm-stage button.hm-play { min-height: 48px; padding: 0 30px; font-size: 15px; }
+.hm-title { margin: 0; font-size: clamp(38px, 4.3vw, 68px); line-height: 1.02; letter-spacing: -.04em; font-weight: 760; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hm-meta { display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; color: rgba(236,238,241,.82); font-size: 14px; font-weight: 550; }
+.hm-meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.hm-meta > span + span::before { content: ""; width: 4px; height: 4px; margin: 0 6px 0 12px; border-radius: 50%; background: currentColor; opacity: .5; }
+.hm-meta svg { width: 16px; height: 16px; }
+.hm-state.ready { color: var(--green-hover); font-weight: 650; }
+.hm-state.incomplete { color: #e1b653; font-weight: 650; }
+.hm-note { margin: 0; max-width: 520px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.hm-stage .button-row { gap: 12px; margin-top: 8px; }
+.hm-stage button.hm-play { min-height: 52px; padding: 0 38px; font-size: 16px; }
+.hm-stage button.hm-play svg { width: 19px; height: 19px; }
 :root :is(.hm-stage, .rp-stage) button.secondary.hm-glass:not(:disabled) { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.22); color: #fff; backdrop-filter: blur(10px); }
 :root :is(.hm-stage, .rp-stage) button.secondary.hm-glass:hover:not(:disabled) { background: rgba(255,255,255,.24); }
 :root :is(.hm-stage, .rp-stage) button.secondary.hm-glass:disabled { min-height: 48px; padding: 0 22px; background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.16); color: #fff; }
-.hm-jump { display: flex; gap: 10px; padding: 8px; border-radius: 16px; background: rgba(8,10,13,.45); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(14px); }
-.hm-jump-tile { width: 68px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 11px; overflow: hidden; background: #24282e; cursor: pointer; opacity: .6; outline: 2px solid transparent; outline-offset: 2px; transition: opacity .08s, transform .08s, outline-color .08s; }
-.hm-jump-tile > * { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hm-jump-tile:hover { opacity: .92; transform: translateY(-2px); }
-.hm-jump-tile.selected { opacity: 1; outline-color: var(--green); }
-.hm-jump-tile:focus-visible { opacity: 1; outline-color: #fff; }
-.hm-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 28px 0 4px; }
-.hm-glance-card { position: relative; overflow: hidden; min-width: 0; display: grid; grid-template-columns: 46px minmax(0, 1fr) 16px; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; transition: background .08s, border-color .08s, transform .08s; }
+:root .hm-stage button.secondary.hm-glass { min-height: 52px; padding: 0 26px; font-size: 14px; }
+/* Box art only: blurred into the backdrop, and shown sharp beside the title. */
+.hm-stage.box-art .hm-stage-art > * { filter: blur(36px) saturate(1.3) brightness(.85); transform: scale(1.25); animation: none; }
+.hm-stage-box { position: absolute; right: calc(var(--hm-pad-x) + 2%); bottom: calc(var(--hm-tile) + 92px); width: clamp(170px, 19vw, 270px); aspect-ratio: 1; overflow: hidden; border-radius: 20px; box-shadow: 0 30px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); animation: hm-art-in .3s ease both; }
+.hm-stage-box > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Recent games: the chosen one grows and gets the accent ring; the stage follows it. */
+/* Room inside the scroller for the chosen tile to grow and for the shadows, so none of it is cut off. */
+.hm-rail { display: flex; align-items: flex-end; gap: 14px; margin: 12px -22px -28px; padding: 22px 22px 28px; overflow-x: auto; scrollbar-width: none; }
+.hm-rail-tile, .hm-rail-more { flex: none; width: var(--hm-tile); aspect-ratio: 1; padding: 0; border-radius: 16px; cursor: pointer; }
+.hm-rail-tile { overflow: hidden; border: 0; background: #24282e; box-shadow: 0 8px 18px rgba(0,0,0,.3); outline: 3px solid transparent; outline-offset: 3px; transform-origin: 50% 100%;
+  transition: transform .12s cubic-bezier(.2,.7,.2,1), outline-color .12s, box-shadow .12s; }
+.hm-rail-tile > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-rail-tile:hover { transform: translateY(-4px); }
+.hm-rail-tile.selected { transform: scale(1.1); outline-color: var(--green); box-shadow: 0 10px 20px rgba(0,0,0,.42); }
+.hm-rail-tile:focus-visible { outline-color: #fff; }
+.hm-rail-more { display: grid; place-content: center; justify-items: center; gap: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07); color: inherit; font-size: 12px; font-weight: 650; backdrop-filter: blur(12px); transition: background .12s, transform .12s; }
+.hm-rail-more svg { width: 22px; height: 22px; }
+.hm-rail-more:hover { background: rgba(255,255,255,.13); transform: translateY(-4px); }
+.hm-rail-more:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.hm-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 30px 0 4px; }
+.hm-glance-card { position: relative; overflow: hidden; min-width: 0; display: grid; grid-template-columns: 46px minmax(0, 1fr) 16px; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; transition: background .08s, border-color .08s, transform .08s; }
 .hm-glance-card:hover { background: var(--surface-hover); border-color: rgba(var(--accent-rgb), .45); transform: translateY(-1px); }
 .hm-glance-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .hm-glance-icon { width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: rgba(var(--accent-rgb), .15); color: var(--accent-text, var(--green)); }
@@ -222,26 +241,41 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-glance-go { width: 16px; height: 16px; color: var(--muted); }
 .hm-glance-card.queue .hm-glance-copy small { color: var(--accent-text, var(--green)); }
 .hm-glance-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; margin: 0; background: rgba(255,255,255,.06); }
+/* Both shelves use the same card: square art that lifts on hover, a title and one line under it. */
 .hm-shelf { gap: 15px; }
-.hm-card { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; display: grid; gap: 3px; }
-.hm-card-art { position: relative; display: block; aspect-ratio: 1; margin-bottom: 7px; border-radius: 10px; overflow: hidden; background: #24282e; outline: 2px solid transparent; outline-offset: 2px; transition: transform .08s, outline-color .08s; }
+.hm-card, .home-gamepass .poster-card { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; display: grid; align-content: start; gap: 3px; }
+.hm-card-art, .home-gamepass .poster-card :is(.game-cover, .cover-placeholder) { position: relative; display: block; width: 100%; aspect-ratio: 1; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #24282e; outline: 2px solid transparent; outline-offset: 2px; transition: transform .08s, outline-color .08s; }
 .hm-card-art > :first-child { width: 100%; height: 100%; object-fit: cover; display: block; }
 :root .hm-card-art .state-pill { position: absolute; left: 8px; top: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
-.hm-card:hover .hm-card-art { transform: translateY(-3px); }
-.hm-card:focus-visible { outline: none; }
-.hm-card:focus-visible .hm-card-art { outline-color: var(--green); }
-.hm-card strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-card small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-gamepass .poster-card :is(.game-cover, .cover-placeholder) { border-radius: 10px; }
-.home-gamepass .catalog-empty { min-height: 0; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 14px 16px; border-radius: 14px; text-align: left; }
+:is(.hm-card, .home-gamepass .poster-card):hover :is(.hm-card-art, .game-cover, .cover-placeholder) { transform: translateY(-3px); outline-color: transparent; }
+:is(.hm-card, .home-gamepass .poster-card):focus-visible { outline: none; }
+:is(.hm-card, .home-gamepass .poster-card):focus-visible :is(.hm-card-art, .game-cover, .cover-placeholder) { outline-color: var(--green); }
+:is(.hm-card, .home-gamepass .poster-card) strong { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.hm-card small, .home-gamepass .poster-card > span) { margin: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-gamepass .poster-card .gamepass-badge { justify-self: start; margin-top: 5px; padding: 1px 8px; font-size: 10px; }
+.home-gamepass .catalog-empty { min-height: 0; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
 .home-gamepass .catalog-empty > svg { flex: none; width: 20px; height: 20px; }
 .home-gamepass .catalog-empty h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
 .home-gamepass .catalog-empty button.secondary { flex: none; margin: 0; }
 .hm-footnote { display: flex; align-items: center; gap: 8px; margin: 32px 0 0; color: var(--muted); font-size: 11px; }
 .hm-footnote svg { flex: none; width: 15px; height: 15px; }
-:root[data-theme="light"] .hm-card-art, :root[data-theme="light"] .hm-jump-tile { background: #d7dade; }
+:root[data-theme="light"] .hm-card-art, :root[data-theme="light"] .home-gamepass .poster-card :is(.game-cover, .cover-placeholder), :root[data-theme="light"] .hm-rail-tile { background: #d7dade; }
 :root[data-theme="light"] .hm-glance-bar { background: rgba(15,23,42,.08); }
-@media (max-width: 1100px) { .hm-stage { grid-template-columns: minmax(0, 1fr); } .hm-jump { justify-self: start; } }
+/* Light: the art fades out sooner behind the dark text, and the stage's text and buttons follow the theme. */
+:root[data-theme="light"] .hm-stage-art { mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.16) 34%, #000 66%), linear-gradient(180deg, #000 0%, #000 42%, transparent 96%); }
+:root[data-theme="light"] .hm-stage-art::after { display: none; }
+:root[data-theme="light"] .hm-stage-glow { opacity: .24; }
+:root[data-theme="light"] .hm-meta { color: rgba(20,23,27,.78); }
+:root[data-theme="light"] :is(.hm-state.ready, .home-page .hm-stage .overline) { color: var(--accent-text, #2f7d1f); }
+:root[data-theme="light"] .hm-state.incomplete { color: #9a6b00; }
+:root[data-theme="light"] .hm-stage button.secondary.hm-glass:not(:disabled) { background: rgba(255,255,255,.72); border-color: rgba(15,23,42,.16); color: #14171a; }
+:root[data-theme="light"] .hm-stage button.secondary.hm-glass:hover:not(:disabled) { background: #fff; }
+:root[data-theme="light"] .hm-rail-tile { box-shadow: 0 8px 20px rgba(15,23,42,.18); }
+:root[data-theme="light"] .hm-rail-tile:focus-visible, :root[data-theme="light"] .hm-rail-more:focus-visible { outline-color: #14171a; }
+:root[data-theme="light"] .hm-rail-more { border-color: rgba(15,23,42,.14); background: rgba(255,255,255,.62); }
+:root[data-theme="light"] .hm-rail-more:hover { background: #fff; }
+@media (max-width: 1100px) { .hm-stage-copy { max-width: min(680px, 74%); } }
+@media (prefers-reduced-motion: reduce) { .hm-stage-art > *, .hm-spot, .hm-stage-box { animation: none; } }
 /* Generated artwork for games without Store art: a colour wash taken from the title. */
 .art-fallback { position: relative; display: block; overflow: hidden; container-type: inline-size; background: radial-gradient(120% 90% at 18% 12%, hsl(var(--art-hue) 70% 56% / .75), transparent 58%), radial-gradient(90% 90% at 92% 96%, hsl(calc(var(--art-hue) + 48) 72% 48% / .62), transparent 62%), linear-gradient(140deg, hsl(var(--art-hue) 42% 24%), hsl(calc(var(--art-hue) + 28) 38% 11%)); }
 .art-fallback::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px); }
@@ -859,6 +893,7 @@ button.primary, button.secondary { border-radius: 999px; min-height: 40px; font-
   .nav-item b { position: absolute; margin: -23px 0 0 27px; }
   .queue-summary, .queue-summary:has(.queue-preview-art) { grid-template-columns: 1fr; justify-items: center; }
   .page { padding-left: 28px; padding-right: 28px; }
+  .hm-stage { --hm-pad-x: 28px; }
   .settings-columns { grid-template-columns: 1fr; }
 }
 

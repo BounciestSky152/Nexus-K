@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Install Queue, rounded.** Waiting and finished installs now match the rounded style: rounded cards and covers, round icon buttons, pill-shaped status tags, rounded progress bars and logs.
 - **No more "PC" tags.** Store cards no longer label every game "PC"; everything there is a PC game. Only a game that can't be installed is tagged, with a new amber Unsupported pill (games whose support isn't known yet keep a small ? tag).
 - **Installs on Home.** While a game is installing, it becomes the most recent game on Home: it leads the row and takes the spotlight, and its box art fills with colour as the install goes, with the percentage and a progress bar along the bottom. The bar shows only while the install is actually running; paused and waiting installs leave Home as it was.
 - **Home, simpler.** The three quick-view cards under the spotlight (Install Queue, My Library and Remote Play) are gone, leaving plain space before the shelves. Your installs still show at the bottom of the sidebar (and on the Downloads button in Handheld mode), and Remote Play has its own tab.

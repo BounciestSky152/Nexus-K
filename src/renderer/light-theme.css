@@ -126,10 +126,12 @@
 :root[data-theme="light"] .download-status { background: #f2f4f1; }
 :root[data-theme="light"] .download-badge { background: rgba(255, 255, 255, 0.752); }
 :root[data-theme="light"] .download-item.failed .download-status { background: rgba(209, 20, 20, 0.11); }
-:root[data-theme="light"] .download-heading strong { color: #242629; }
+:root[data-theme="light"] .download-heading strong { color: #242629; background: rgba(20, 24, 31, 0.07); }
+:root[data-theme="light"] .download-item.complete .download-heading strong { color: var(--accent-text, #2f7d1f); background: rgba(var(--accent-rgb), 0.16); }
+:root[data-theme="light"] .download-item.failed .download-heading strong { color: #b42318; background: rgba(209, 20, 20, 0.1); }
 :root[data-theme="light"] .progress-track { background: #fbfcfc; }
-:root[data-theme="light"] .download-actions button { background: #f4f5f6; }
-:root[data-theme="light"] .download-actions button:hover { background: #cbcfd3; }
+:root[data-theme="light"] .download-actions button { background: #f5f6f7; color: #060607; border-color: rgba(20, 24, 31, 0.117); }
+:root[data-theme="light"] .download-actions button:hover:not(:disabled) { background: #cbced3; }
 :root[data-theme="light"] .task-log, :root[data-theme="light"] .build-log { background: #dee1e4; border: 1px solid #cccfd3; color: #3d4347; }
 :root[data-theme="light"] .settings-card { background: #eaecee; }
 :root[data-theme="light"] .settings-diagnostics > summary:hover { background: #dadde0; }

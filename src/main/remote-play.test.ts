@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -132,6 +132,64 @@ describe('Remote Play', () => {
     expect(calls.at(-1)).toBe('DELETE https://uks.core.gssv-play-prodxhome.xboxlive.com/v5/sessions/home/ABC-123');
     await expect(later.sdp(session, 'v=0 offer')).rejects.toThrow('has ended');
     expect(calls.filter(call => call.endsWith('/v2/login/user'))).toHaveLength(1);
+  });
+
+  /** A signed-in service whose console starts asleep; `wake` answers the console-management command. */
+  function sleepingConsole(wake: () => Response) {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'remote-play-'));
+    const file = path.join(folder, 'remote-play.json');
+    writeFileSync(file, JSON.stringify({ version: 1, refreshToken: 'refresh-1', gamertag: 'Player One' }));
+    const calls: string[] = [];
+    let power = 'ConnectedStandby', listed = 0;
+    const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+    const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET', body = typeof init.body === 'string' ? init.body : '';
+      const route = `${method} ${url.replace(/\?.*$/, '').replace('https://uks.core.gssv-play-prodxhome.xboxlive.com', '')}`;
+      calls.push(route);
+      switch (route) {
+        case 'POST https://login.live.com/oauth20_token.srf': return json({ access_token: 'access', refresh_token: 'refresh-2' });
+        case 'POST https://device.auth.xboxlive.com/device/authenticate': return json({ Token: 'device-token' });
+        case 'POST https://sisu.xboxlive.com/authorize': return json({ UserToken: { Token: 'user-token', NotAfter: '2099-01-01T00:00:00Z' }, TitleToken: { Token: 'title-token' }, DeviceToken: 'device-token' });
+        case 'POST https://xsts.auth.xboxlive.com/xsts/authorize': {
+          const { RelyingParty } = JSON.parse(body) as { RelyingParty: string };
+          return RelyingParty === 'http://xboxlive.com' ? json({ Token: 'live-token', DisplayClaims: { xui: [{ uhs: '1234' }] } }) : json({ Token: 'gssv-token' });
+        }
+        case 'POST https://xhome.gssv-play-prod.xboxlive.com/v2/login/user': return json({ gsToken: 'gs-token', offeringSettings: { regions: [{ baseUri: 'https://uks.core.gssv-play-prodxhome.xboxlive.com', isDefault: true }] } });
+        case 'GET /v6/servers/home':
+          listed += 1;
+          return json({ results: [{ serverId: 'F4001', deviceName: 'Living Room', consoleType: 'XboxSeriesX', powerState: power }] });
+        case 'POST https://xccs.xboxlive.com/commands': {
+          expect(init.headers).toMatchObject({ Authorization: 'XBL3.0 x=1234;live-token', 'x-xbl-contract-version': '4', skillplatform: 'RemoteManagement' });
+          expect(JSON.parse(body)).toMatchObject({ destination: 'Xbox', type: 'Power', command: 'WakeUp', sourceId: 'com.microsoft.smartglass', linkedXboxId: 'F4001' });
+          const answer = wake();
+          // The console takes a moment to come up after it is asked.
+          if (answer.ok) setTimeout(() => { power = 'On'; }, 0);
+          return answer;
+        }
+        case 'POST /v5/sessions/home/play': return json({ sessionPath: 'v5/sessions/home/ABC-123' });
+        case 'GET /v5/sessions/home/ABC-123/state': return json(power === 'On' ? { state: 'Provisioned' } : { state: 'Failed', errorDetails: { message: 'The console is not available.' } });
+        case 'GET /v5/sessions/home/ABC-123/configuration': return json({});
+        case 'DELETE /v5/sessions/home/ABC-123': return new Response(null, { status: 204 });
+      }
+      throw new Error(`unexpected ${route}`);
+    });
+    const service = new RemotePlayService({ file: () => file, signIn: async () => '', fetch, wait: () => new Promise(resolve => setTimeout(resolve, 0)) });
+    return { service, calls, listed: () => listed };
+  }
+
+  it('wakes a sleeping console the way the Xbox app does, then starts the stream once Xbox lists it as on', async () => {
+    const { service, calls, listed } = sleepingConsole(() => new Response(JSON.stringify({ result: 'Success', status: { errorCode: 'OK', errorMessage: null } }), { status: 200 }));
+    expect(await service.start('F4001')).toMatch(/^[0-9a-f-]{36}$/);
+    const woke = calls.indexOf('POST https://xccs.xboxlive.com/commands');
+    expect(woke).toBeGreaterThan(-1);
+    expect(woke).toBeLessThan(calls.indexOf('POST /v5/sessions/home/play'));
+    expect(listed()).toBeGreaterThanOrEqual(2);
+  });
+
+  it('says the console did not wake when waking it and then the stream both fail', async () => {
+    const { service, calls } = sleepingConsole(() => new Response('', { status: 403 }));
+    await expect(service.start('F4001')).rejects.toThrow(/did not wake up \(Waking your console failed \(HTTP 403\)\).*The console is not available/);
+    expect(calls.at(-1)).toBe('DELETE /v5/sessions/home/ABC-123');
   });
 
   it('signs out when Microsoft no longer accepts the saved sign-in', async () => {

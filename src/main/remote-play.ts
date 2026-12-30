@@ -120,6 +120,8 @@ export class RemotePlayService {
   private saved?: Saved | null;
   private sisu?: { user: string; title: string; device: string; expires: number };
   private stream?: Stream;
+  /** Xbox Live's own token (relying party http://xboxlive.com), for console management. */
+  private live?: { authorization: string; expires: number };
   private readonly sessions = new Map<string, Session>();
   private readonly fetch: Fetch;
   private readonly now: () => number;
@@ -159,7 +161,7 @@ export class RemotePlayService {
 
   async signOut(): Promise<void> {
     for (const id of [...this.sessions.keys()]) await this.stop(id);
-    this.saved = null; this.sisu = undefined; this.stream = undefined;
+    this.saved = null; this.sisu = undefined; this.stream = undefined; this.live = undefined;
     await fs.rm(this.options.file(), { force: true });
     await session.fromPartition(OLD_PARTITION).clearStorageData().catch(() => undefined);
   }
@@ -172,18 +174,72 @@ export class RemotePlayService {
   async start(consoleId: unknown): Promise<string> {
     if (!text(consoleId, 64) || !/^[A-Za-z0-9]+$/.test(consoleId)) throw new Error('That console is not available.');
     const stream = await this.streaming();
-    const play = await this.gssv(stream, 'POST', '/v5/sessions/home/play', {
-      clientSessionId: '', titleId: '', systemUpdateGroup: '', serverId: consoleId, fallbackRegionNames: [],
-      settings: { nanoVersion: 'V3;WebrtcTransport.dll', enableTextToSpeech: false, highContrast: 0, locale: this.options.locale?.() || 'en-US', useIceConnection: false,
-        timezoneOffsetMinutes: -new Date().getTimezoneOffset(), sdkType: 'web', osName: 'windows' },
-    }, { 'X-MS-Device-Info': deviceInfo() }) as { sessionPath?: unknown; sessionId?: unknown };
+    const wake = await this.awake(stream, consoleId);
+    let play: { sessionPath?: unknown; sessionId?: unknown };
+    try {
+      play = await this.gssv(stream, 'POST', '/v5/sessions/home/play', {
+        clientSessionId: '', titleId: '', systemUpdateGroup: '', serverId: consoleId, fallbackRegionNames: [],
+        settings: { nanoVersion: 'V3;WebrtcTransport.dll', enableTextToSpeech: false, highContrast: 0, locale: this.options.locale?.() || 'en-US', useIceConnection: false,
+          timezoneOffsetMinutes: -new Date().getTimezoneOffset(), sdkType: 'web', osName: 'windows' },
+      }, { 'X-MS-Device-Info': deviceInfo() }) as { sessionPath?: unknown; sessionId?: unknown };
+    } catch (error) { throw this.wakeFailure(wake, error); }
     const route = typeof play.sessionPath === 'string' ? play.sessionPath : typeof play.sessionId === 'string' ? `v5/sessions/home/${play.sessionId}` : '';
     if (!/^\/?v\d+\/sessions\/home\/[A-Za-z0-9-]+$/.test(route)) throw new Error('Xbox did not start a Remote Play session. Try again.');
     const id = randomUUID();
     const entry: Session = { path: `/${route.replace(/^\//, '')}`, stream, timer: setInterval(() => void this.gssv(stream, 'POST', `${entry.path}/keepalive`, {}).catch(() => undefined), 30_000) };
     this.sessions.set(id, entry);
-    try { await this.provisioned(entry); } catch (error) { await this.stop(id); throw error; }
+    try { await this.provisioned(entry); } catch (error) { await this.stop(id); throw this.wakeFailure(wake, error); }
     return id;
+  }
+
+  /**
+   * A console asleep in Sleep mode does not wake for a streaming request. Like Microsoft's Xbox app, wake it
+   * through Xbox Live's console management first, then wait until Xbox lists it as on. Returns why waking
+   * failed, if it did; the stream is still tried, since the console may wake or answer all the same.
+   */
+  private async awake(stream: Stream, consoleId: string): Promise<string | undefined> {
+    const power = () => this.gssv(stream, 'GET', '/v6/servers/home?mr=50').then(data => remoteConsoles(data).find(item => item.id === consoleId)?.power, () => undefined);
+    if (await power() === 'on') return undefined;
+    try { await this.wake(consoleId); } catch (error) { return error instanceof Error ? error.message : String(error); }
+    const deadline = this.now() + 45_000;
+    while (this.now() < deadline) {
+      await (this.options.wait ?? sleep)(2500);
+      if (await power() === 'on') return undefined;
+    }
+    return undefined;
+  }
+
+  /** Xbox's "Turn on" for a console, as the Xbox app sends it: Power › WakeUp over the RemoteManagement skill. */
+  private async wake(consoleId: string): Promise<void> {
+    const response = await this.fetch('https://xccs.xboxlive.com/commands', { method: 'POST',
+      headers: { Authorization: await this.xboxLive(), Accept: 'application/json', 'Content-Type': 'application/json', 'Cache-Control': NO_CACHE, 'x-xbl-contract-version': '4', skillplatform: 'RemoteManagement' },
+      body: JSON.stringify({ destination: 'Xbox', type: 'Power', command: 'WakeUp', sessionId: randomUUID(), sourceId: 'com.microsoft.smartglass', parameters: [{}], linkedXboxId: consoleId }) });
+    if (!response.ok) throw new HttpError('Waking your console', response.status, await response.text().catch(() => ''));
+    const data = await response.json().catch(() => ({})) as { status?: { errorCode?: unknown; errorMessage?: unknown } };
+    const code = data.status?.errorCode;
+    if (typeof code === 'string' && code !== 'OK') throw new Error(text(data.status?.errorMessage, 300) ? data.status.errorMessage : `Xbox said ${code}.`);
+  }
+
+  /** When the stream failed after waking failed, the wake is the likelier cause: say both. */
+  private wakeFailure(wake: string | undefined, error: unknown): unknown {
+    if (!wake) return error;
+    const reason = error instanceof Error ? error.message : String(error);
+    return new Error(`Your console did not wake up (${wake.replace(/\.$/, '')}). Make sure it is in Sleep with remote features on, then try again. ${reason}`);
+  }
+
+  /** An Xbox Live token for Xbox's own services, such as console management, as an Authorization header. */
+  private async xboxLive(): Promise<string> {
+    if (this.live && this.live.expires - this.now() > 60_000) return this.live.authorization;
+    const sisu = await this.sisuTokens();
+    const xsts = await this.signed('https://xsts.auth.xboxlive.com/xsts/authorize', {
+      Properties: { SandboxId: 'RETAIL', DeviceToken: sisu.device, TitleToken: sisu.title, UserTokens: [sisu.user] }, RelyingParty: 'http://xboxlive.com', TokenType: 'JWT',
+    }, 'Xbox Live authorization');
+    const data = await xsts.json() as { Token?: unknown; NotAfter?: unknown; DisplayClaims?: { xui?: { uhs?: unknown }[] } };
+    const uhs = data.DisplayClaims?.xui?.[0]?.uhs;
+    if (typeof data.Token !== 'string' || !text(uhs, 64)) throw new Error('Xbox Live did not answer. Try again.');
+    const expires = typeof data.NotAfter === 'string' ? Date.parse(data.NotAfter) : NaN;
+    this.live = { authorization: `XBL3.0 x=${uhs};${data.Token}`, expires: Number.isFinite(expires) ? expires : this.now() + 3_600_000 };
+    return this.live.authorization;
   }
 
   /** Sends the page's WebRTC offer to the console and returns its answer. */
@@ -314,7 +370,7 @@ export class RemotePlayService {
     if (typeof user !== 'string' || typeof title !== 'string') throw new Error('Xbox Live did not accept this account. Make sure it has an Xbox profile.');
     const expires = typeof data.UserToken?.NotAfter === 'string' ? Date.parse(data.UserToken.NotAfter) : NaN;
     this.sisu = { user, title, device: typeof data.DeviceToken === 'string' ? data.DeviceToken : device, expires: Number.isFinite(expires) ? expires : this.now() + 3_600_000 };
-    this.stream = undefined;
+    this.stream = undefined; this.live = undefined;
     const claims = data.AuthorizationToken?.DisplayClaims?.xui?.[0];
     const gamertag = text(claims?.mgt, 64) ? claims.mgt : text(claims?.gtg, 64) ? claims.gtg : undefined;
     return { gamertag };

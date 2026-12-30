@@ -3,6 +3,7 @@ import { Copy, Gamepad2, Hand, LoaderCircle, LogIn, LogOut, Maximize, Minimize, 
 import type { RemotePlayAccount, RemotePlayConsole } from '../shared/types';
 import { BUTTON, mergePads, NEUTRAL, padState, type PadState } from './remote-play-protocol';
 import { RemoteStream, type StreamStatus } from './remote-play-stream';
+import { buttonName, connectedPads, usedPad, usePadFamily } from './gamepads';
 
 type Toast = { kind: 'success' | 'error' | 'info'; message: string };
 const touchKey = 'xodus-nexus.remote-play-touch';
@@ -27,7 +28,7 @@ function capture(on: boolean): void {
 }
 
 function physicalPads(): PadState[] {
-  const pads = [...navigator.getGamepads()].flatMap(pad => pad?.connected && pad.mapping === 'standard' ? [padState(pad)] : []);
+  const pads = connectedPads().map(pad => { const read = padState(pad); if (read.buttons) usedPad(pad); return read; });
   // A button still held from Nexus K (such as the A that chose Back to game) never reaches the game.
   if (state.waitRelease) {
     if (pads.some(pad => pad.buttons || pad.lt > 0.1 || pad.rt > 0.1)) return [];
@@ -107,7 +108,7 @@ function preferredConsole(consoles: RemotePlayConsole[], chosen?: string): Remot
 }
 
 export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
-  const live = useSyncExternalStore(subscribe, () => state.live);
+  const live = useSyncExternalStore(subscribe, () => state.live), pad = usePadFamily();
   const [account, setAccount] = useState<RemotePlayAccount>();
   const [consoles, setConsoles] = useState<RemotePlayConsole[]>();
   const [chosen, setChosen] = useState<string>();
@@ -205,7 +206,7 @@ export function RemotePlayPage({ toast }: { toast: (value: Toast) => void }) {
       <ol className="rp-steps">
         <li><span className="rp-step-icon"><Settings2 /></span><div><h3>Turn on remote features</h3><p>On your Xbox: Settings › Devices &amp; connections › Remote features › Enable remote features.</p></div></li>
         <li><span className="rp-step-icon"><Power /></span><div><h3>Let it wake from sleep</h3><p>In Settings › General › Power options, choose Sleep so Nexus K can turn your console on.</p></div></li>
-        <li><span className="rp-step-icon"><Gamepad2 /></span><div><h3>Controller or touch</h3><p>Play with a controller or the on-screen touch controls. Press View and Menu together to get back to Nexus K.</p></div></li>
+        <li><span className="rp-step-icon"><Gamepad2 /></span><div><h3>Controller or touch</h3><p>Play with an Xbox, DualShock 4 or DualSense controller, or the on-screen touch controls. Press {buttonName(pad, 'view')} and {buttonName(pad, 'menu')} together to get back to Nexus K.</p></div></li>
       </ol>
     </section>
   </main>;
@@ -396,7 +397,7 @@ function StreamCover({ live }: { live: Live }) {
     timer = window.setTimeout(() => void update(), 15_000);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [live.status, live.stream]);
-  if (!details) return <div className="remote-play-cover"><LoaderCircle className="spin" /><span>{live.status === 'starting' ? `Waking up ${live.console.name}…` : live.status === 'waiting' ? `Connected. Waiting for the picture from ${live.console.name}…` : 'Connecting…'}</span></div>;
+  if (!details) return <div className="remote-play-cover"><LoaderCircle className="spin" /><span>{live.status === 'starting' ? live.console.power === 'on' ? `Connecting to ${live.console.name}…` : `Waking up ${live.console.name}…` : live.status === 'waiting' ? `Connected. Waiting for the picture from ${live.console.name}…` : 'Connecting…'}</span></div>;
   return <div className="remote-play-cover">
     <MonitorPlay /><h2>No picture from {live.console.name} yet</h2>
     <p>Nexus K is connected, but your console has not sent its picture. Copy these details to share them.</p>

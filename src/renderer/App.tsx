@@ -23,6 +23,7 @@ import { liveBackgrounds, reactiveBackgrounds, defaultBackground, defaultTheme, 
 import { InstallQueueShortcut, previewTasks } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { onRemotePlayEnded, releaseRemotePlay, RemotePlayPage, useRemotePlayStreaming } from './RemotePlay';
+import { PadGlyph } from './PadGlyph';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
 import { GameRemovalContents } from './GameRemovalContents';
 import { GameDetails } from './GameDetails';
@@ -109,9 +110,9 @@ export function HandheldBar({ data, page, go }: { data: AppSnapshot; page: Page;
   const downloads = current ? `Downloads: ${tasks.length} in the queue${progress === undefined ? '' : `, ${progress}%`}` : 'Downloads';
   return <div className="handheld-bar">
     <button className="handheld-account" title={account} aria-label={`${account}: account settings`} onClick={() => { showSettingsSection('account'); go('settings'); }}><AccountAvatar auth={data.auth} /></button>
-    <kbd className="pad-shoulder" aria-hidden="true">LB</kbd>
+    <PadGlyph button="lb" hidden />
     <nav className="handheld-tabs" aria-label="Pages">{handheldPages.map(([id, label, icon]) => <NavItem key={id} autoSelect active={page === id} icon={icon} label={label} onClick={() => go(id)} />)}</nav>
-    <kbd className="pad-shoulder" aria-hidden="true">RB</kbd>
+    <PadGlyph button="rb" hidden />
     <button className={`handheld-downloads${page === 'downloads' ? ' active' : ''}${current ? ' busy' : ''}`} title={downloads} aria-label={downloads} onClick={() => go('downloads')}><ArrowDownToLine />{current ? <span>{progress === undefined ? tasks.length : `${progress}%`}</span> : null}</button>
   </div>;
 }
@@ -144,12 +145,12 @@ export function HandheldGuide({ page }: { page: Page }) {
   const time = useClock(), battery = useBattery(), streaming = useRemotePlayStreaming();
   const search = page === 'library' || page === 'store';
   return <footer className="handheld-guide" aria-label="Controller buttons">
-    <span className="guide-hint"><kbd className="pad-a">A</kbd>Select</span>
-    <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('back')}><kbd className="pad-b">B</kbd>Back</button>
-    {page === 'library' ? <span className="guide-hint"><kbd className="pad-x">X</kbd>Options</span> : null}
-    {search ? <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('search')}><kbd className="pad-y">Y</kbd>Search</button> : null}
-    <span className="guide-hint"><kbd className="pad-shoulder">LB</kbd><kbd className="pad-shoulder">RB</kbd>Switch tabs</span>
-    {page === 'remote-play' && streaming ? <span className="guide-hint"><kbd className="pad-shoulder">⧉</kbd><kbd className="pad-shoulder">≡</kbd>Back to Nexus K</span> : null}
+    <span className="guide-hint"><PadGlyph button="a" />Select</span>
+    <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('back')}><PadGlyph button="b" />Back</button>
+    {page === 'library' ? <span className="guide-hint"><PadGlyph button="x" />Options</span> : null}
+    {search ? <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('search')}><PadGlyph button="y" />Search</button> : null}
+    <span className="guide-hint"><PadGlyph button="lb" /><PadGlyph button="rb" />Switch tabs</span>
+    {page === 'remote-play' && streaming ? <span className="guide-hint"><PadGlyph button="view" /><PadGlyph button="menu" />Back to Nexus K</span> : null}
     <span className="guide-status">
       {battery ? <span className="guide-battery" aria-label={`Battery ${Math.round(battery.level * 100)}%${battery.charging ? ', charging' : ''}`}>{battery.charging ? <BatteryCharging /> : battery.level <= 0.2 ? <BatteryLow /> : <Battery />}{Math.round(battery.level * 100)}%</span> : null}
       <time>{time}</time>

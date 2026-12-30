@@ -1056,3 +1056,7 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled) { t
 .account-options .filter-pills button { display: inline-flex; align-items: center; gap: 7px; }
 .account-options .filter-pills svg { width: 14px; height: 14px; }
 .account-options .fine-print { margin: -4px 0 0; }
+
+/* A PlayStation face-button shape inside a hint (✕ ○ □ △). */
+svg.pad-symbol { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; }
+.gd-back-hint svg.pad-symbol { width: 11px; height: 11px; vertical-align: 0; }

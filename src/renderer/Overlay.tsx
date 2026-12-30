@@ -5,6 +5,8 @@ import type { XboxInvite } from '../shared/xbox-social';
 import { Avatar, GameInvitesCard, OverlaySocial } from './OverlaySocial';
 import { AchievementCard, achievementList, type AchievementFilter } from './Achievements';
 import { Paged } from './Paged';
+import { connectedPads, usedPad } from './gamepads';
+import { PadSymbol } from './PadGlyph';
 
 export function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
@@ -64,9 +66,10 @@ export function NexusOverlayView() {
   useEffect(() => {
     let frame = 0; let previous: boolean[] = [];
     const poll = () => {
-      const pad = [...(navigator.getGamepads?.() ?? [])].find(entry => entry?.connected);
+      const pad = connectedPads()[0];
       if (pad) {
         const pressed = pad.buttons.map(button => button.pressed);
+        if (pressed.some(Boolean)) usedPad(pad);
         const edge = (index: number) => pressed[index] && !previous[index];
         const buttons = [...document.querySelectorAll('.nexus-overlay :is(button, input):not(:disabled)')] as HTMLButtonElement[];
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -144,6 +147,6 @@ export function NexusOverlayView() {
       </section>}
     </> : <div className="overlay-card nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}</div>
     <OverlaySocial visibleKey={shown} /></div>
-    <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd>B</kbd>Back on controller</span></footer>
+    <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd><PadSymbol button="b" /></kbd>Back on controller</span></footer>
   </div>;
 }

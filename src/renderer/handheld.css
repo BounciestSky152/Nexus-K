@@ -147,3 +147,10 @@ html[data-layout="handheld"] .touch-keyboard { width: min(980px, var(--hh-vw)); 
 :root[data-theme="light"] .touch-keyboard { background: #f3f4f6; border-color: rgba(0,0,0,.08); box-shadow: 0 -12px 32px rgba(0,0,0,.18); }
 :root[data-theme="light"] .touch-keyboard button { background: #e1e3e6; color: #0a0b0c; }
 :root[data-theme="light"] .touch-keyboard button:hover { background: #d4d7db; }
+
+/* PlayStation controllers: their own button colours and shapes. */
+.handheld-shell kbd.ps.pad-a { background: #3b6fd6; }
+.handheld-shell kbd.ps.pad-b { background: #d43e47; }
+.handheld-shell kbd.ps.pad-x { background: #c04f9f; }
+.handheld-shell kbd.ps.pad-y { background: #18986c; color: #fff; }
+.handheld-shell kbd.ps.pad-shoulder { min-width: 30px; padding: 0 7px; font-size: 10.5px; }

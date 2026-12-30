@@ -5,6 +5,7 @@ import './game-details.css';
 import { Achievements } from './Achievements';
 import { viewportZoom } from './handheld';
 import { GameArt } from './GameArt';
+import { PadSymbol } from './PadGlyph';
 
 export function formatMinutes(minutes?: number): string {
   if (minutes === undefined || !Number.isFinite(minutes) || minutes < 0) return 'Unavailable';
@@ -125,7 +126,7 @@ export function GameDetailsContent({ game, back, play, manage, notices, technica
     return () => { window.removeEventListener('keydown', escape); document.removeEventListener('pointerdown', outside); };
   }, [back]);
   return <section className="game-details-page" data-gamepad-detail={game.id}>
-    <div className="gd-back-row"><button className="gd-back" data-gamepad-detail-back onClick={back}><ArrowLeft />Back to library<span className="gd-back-hint" aria-hidden="true">B</span></button></div>
+    <div className="gd-back-row"><button className="gd-back" data-gamepad-detail-back onClick={back}><ArrowLeft />Back to library<span className="gd-back-hint" aria-hidden="true"><PadSymbol button="b" /></span></button></div>
     <section className="gd-hero">
       <div className="gd-hero-glow" aria-hidden="true"><GameArt sources={heroArt} title={game.title} kind="wide" label={false} /></div>
       <div className="gd-hero-art" aria-hidden="true"><GameArt sources={heroArt} title={game.title} kind="wide" label={false} /></div>

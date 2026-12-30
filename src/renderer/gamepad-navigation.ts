@@ -1,7 +1,9 @@
+import { readPads, usedPad } from './gamepads';
+
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type PadAction = Direction | 'accept' | 'back' | 'options' | 'search' | 'previous-page' | 'next-page';
 type Rect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
-type Pad = Pick<Gamepad, 'buttons' | 'axes'>;
+type Pad = { buttons: readonly { pressed: boolean; value: number }[]; axes: readonly number[] };
 const directions: Direction[] = ['up', 'down', 'left', 'right'];
 const pressed = (pad: Pad, index: number) => pad.buttons[index]?.pressed === true || pad.buttons[index]?.value > 0.5;
 const axis = (pad: Pad, index: number) => Number.isFinite(pad.axes[index]) ? Math.max(-1, Math.min(1, pad.axes[index])) : 0;
@@ -406,12 +408,12 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
         if (active) blur();
         inputs.forEach(input => input.reset());
         // Remote Play's stream has the controller: View + Menu together gives it back to Nexus K.
-        const chord = streaming && !doc.hidden && [...(win.navigator.getGamepads?.() ?? [])].some(pad => Boolean(pad?.connected && pad.mapping === 'standard' && pressed(pad, 8) && pressed(pad, 9)));
+        const chord = streaming && !doc.hidden && readPads([...win.navigator.getGamepads?.() ?? []]).some(pad => pressed(pad, 8) && pressed(pad, 9));
         if (chord && !releaseHeld) options.release?.();
         releaseHeld = chord;
       } else {
         releaseHeld = false;
-        const pads = [...(win.navigator.getGamepads?.() ?? [])].filter((pad): pad is Gamepad => Boolean(pad?.connected && pad.mapping === 'standard'));
+        const pads = readPads([...win.navigator.getGamepads?.() ?? []]);
         const present = new Set<string>();
         let handled = false;
         for (const pad of pads) {
@@ -419,7 +421,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
           if (!inputs.has(key)) inputs.set(key, new PadInput());
           const next = inputs.get(key)!.poll(pad, now);
           if (!handled && (next.action || next.scroll)) {
-            handled = true; setMode(true);
+            handled = true; setMode(true); usedPad(pad);
             if (next.action) action(next.action);
             if (next.scroll) scroll(next.scroll, elapsed);
           }

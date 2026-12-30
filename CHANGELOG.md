@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **No more "PC" tags.** Store cards no longer label every game "PC"; everything there is a PC game. Only a game that can't be installed is tagged, with a new amber Unsupported pill (games whose support isn't known yet keep a small ? tag).
 - **Installs on Home.** While a game is installing, it becomes the most recent game on Home: it leads the row and takes the spotlight, and its box art fills with colour as the install goes, with the percentage and a progress bar along the bottom. The bar shows only while the install is actually running; paused and waiting installs leave Home as it was.
 - **Home, simpler.** The three quick-view cards under the spotlight (Install Queue, My Library and Remote Play) are gone, leaving plain space before the shelves. Your installs still show at the bottom of the sidebar (and on the Downloads button in Handheld mode), and Remote Play has its own tab.
 - **Home, rebuilt again.** The game you played last now fills the top of Home edge to edge, its art fading into the page, with its name, a short status line (Ready · publisher · Cloud saves) and big **Play** and **Game details** buttons. Your recent games sit in a row under it: pick one and the spotlight follows, or open **All games**. Games with only box art get a blurred backdrop with the box art shown sharp beside the title. The greeting and date are gone, and both shelves now use the same card at the same size. On a handheld the spotlight fills the screen under the tabs.

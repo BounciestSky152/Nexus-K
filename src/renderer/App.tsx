@@ -9,7 +9,7 @@ import { TouchKeyboard } from './TouchKeyboard';
 import { layouts, padCommand, saveLayout, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
-import { ArrowDownToLine, Info, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow, Cloud, LayoutGrid } from 'lucide-react';
+import { ArrowDownToLine, Ban, Info, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow, Cloud, LayoutGrid } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
 import { currentGamePassTier, gamePassTierLabels, gamePassTierRank, gamePassTiers, planIncludes, subscriptionBadge } from '../shared/subscription';
@@ -739,7 +739,8 @@ export function StoreProductCard({ product, selected, disabled, label, select, i
     <button className="catalog-card-main" data-gamepad-auto-select="focus" data-gamepad-card-activate
       onFocus={() => select(product)} onClick={() => select(product)}>
       {product.posterUrl ? <img src={product.posterUrl} alt={`${product.title} cover`} /> : <div className="catalog-cover-placeholder"><Gamepad2 /></div>}
-      <span className={`catalog-support ${product.installability}`}>{product.installability === 'supported' ? 'PC' : product.installability === 'unknown' ? '?' : 'Unsupported'}</span>
+      {/* Every game here is a PC game, so only a game that can't (or may not) be installed is marked. */}
+      {product.installability === 'supported' ? null : <span className={`catalog-support ${product.installability}`}>{product.installability === 'unknown' ? '?' : <><Ban />Unsupported</>}</span>}
       {passName(product) ? <span className="catalog-pass-ribbon">Game Pass</span> : null}
       <div><GameTitle title={product.title} /><small>{product.publisher ?? product.productId}</small><StorePrice product={product} /></div>
     </button>
@@ -1021,7 +1022,7 @@ export function LibraryProductCard({ product, present, downloading, installing, 
     if (!disabled && document.activeElement === card.current) card.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
   }, [disabled]);
   return <article ref={card} className="catalog-card" data-gamepad-card tabIndex={disabled ? 0 : -1} aria-label={disabled ? `${product.title}, ${label}. Action unavailable` : undefined}>
-    <div className="catalog-card-main">{product.posterUrl ? <img src={product.posterUrl} alt={`${product.title} cover`} loading="lazy" /> : <div className="catalog-cover-placeholder"><Gamepad2 /></div>}<span className="catalog-support supported">PC</span><div><GameTitle title={product.title} /><small>{product.publisher ?? product.productId}</small><span>{product.access === 'owned' ? 'Owned' : product.gamePassTier ? gamePassTierLabels[product.gamePassTier] : 'Game Pass'}</span></div></div>
+    <div className="catalog-card-main">{product.posterUrl ? <img src={product.posterUrl} alt={`${product.title} cover`} loading="lazy" /> : <div className="catalog-cover-placeholder"><Gamepad2 /></div>}<div><GameTitle title={product.title} /><small>{product.publisher ?? product.productId}</small><span>{product.access === 'owned' ? 'Owned' : product.gamePassTier ? gamePassTierLabels[product.gamePassTier] : 'Game Pass'}</span></div></div>
     <button className="catalog-card-install" disabled={disabled} onClick={() => install(product)}>{present ? <Check /> : <Download />}{label}</button>
   </article>;
 }

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { DownloadTask } from '../shared/types';
-import { DownloadCleanup } from './download-cleanup';
+import { DownloadCleanup, unfinishedDownload } from './download-cleanup';
 
 let root: string, state: string, task: DownloadTask, cleanup: DownloadCleanup;
 beforeEach(async () => {
@@ -25,12 +25,12 @@ it('deletes only its proven new folder, preserving existing games and saves alon
 it.each([false, true])('never claims a pre-existing folder (with files: %s)', async populated => {
   await fs.mkdir(task.destination); if (populated) await fs.writeFile(path.join(task.destination, 'original'), 'keep');
   await cleanup.prepare(task); expect((await available()).deleteFilesAllowed).toBe(false);
-  await expect(cleanup.remove(task, [], [])).rejects.toThrow('Existing or untracked');
+  await expect(cleanup.remove(task, [], [])).rejects.toThrow('was there before Nexus K downloaded into it');
   expect(await fs.readdir(task.destination)).toEqual(populated ? ['original'] : []);
 });
 it.each(['update', 'content', undefined] as const)('refuses %s even with a valid ownership record', async kind => {
   await partial(); task.kind = kind;
-  expect((await available()).deleteFilesAllowed).toBe(false); await expect(cleanup.remove(task, [], [])).rejects.toThrow('Updates and DLC');
+  expect((await available()).deleteFilesAllowed).toBe(false); await expect(cleanup.remove(task, [], [])).rejects.toThrow(/in your library|Add-on files/);
   expect(await fs.readFile(path.join(task.destination, 'partial.bin'), 'utf8')).toBe('disposable download');
 });
 it('rejects parent game IDs, completed tasks and identity or product mismatches', async () => {
@@ -115,4 +115,41 @@ it('never overwrites a replacement at the original path when cleanup fails', asy
   expect(await fs.readFile(path.join(task.destination, 'existing-game'), 'utf8')).toBe('keep');
   const quarantine = (await fs.readdir(root)).find(name => name.startsWith('.nexus-cancel-'))!;
   expect(await fs.readFile(path.join(root, quarantine, 'files', 'partial.bin'), 'utf8')).toBe('disposable download');
+});
+
+it('says nothing has been downloaded yet when the folder was never made', async () => {
+  task.status = 'queued';
+  expect(await available()).toEqual({ deleteFilesAllowed: false, nothingToDelete: true, reason: 'Nothing has been downloaded for this game yet.' });
+});
+it('keeps the right to delete when a download continues under a new queue entry', async () => {
+  await partial(); task.status = 'cancelled';
+  const next = { ...task, id: randomUUID(), status: 'running' as const };
+  await cleanup.prepare(next);
+  expect((await cleanup.options(next, [], [state])).deleteFilesAllowed).toBe(true);
+  // The record moved: the old entry can no longer delete it.
+  expect((await available()).deleteFilesAllowed).toBe(false);
+  await cleanup.remove(next, [], [state]);
+  await expect(fs.access(task.destination)).rejects.toThrow();
+});
+it('takes on a download left unfinished straight inside the install folder, and nothing else', async () => {
+  await fs.mkdir(task.destination); await fs.writeFile(path.join(task.destination, '.nexus-streaming-v1.jsonl'), '{}');
+  expect(await unfinishedDownload(task.destination)).toBe(true);
+  // Outside the install folder it stays untouched.
+  await cleanup.prepare(task, path.join(root, 'elsewhere'));
+  expect((await available()).deleteFilesAllowed).toBe(false);
+  await cleanup.prepare(task, root);
+  expect((await available()).deleteFilesAllowed).toBe(true);
+  // A finished game is never taken on.
+  const done = { ...task, id: randomUUID(), destination: path.join(root, 'finished') };
+  await fs.mkdir(done.destination); await fs.writeFile(path.join(done.destination, '.nexus-streaming-v1.jsonl'), '{}');
+  await fs.writeFile(path.join(done.destination, '.xodus-streaming.msixvc'), 'final');
+  expect(await unfinishedDownload(done.destination)).toBe(false);
+  await cleanup.prepare(done, root);
+  expect((await cleanup.options(done, [], [state])).deleteFilesAllowed).toBe(false);
+  expect(await cleanup.trackedProduct(task.destination)).toBe(undefined);
+});
+it('names the game a tracked folder was downloading', async () => {
+  task.productId = '9NBLGGH4R315'; await partial();
+  expect(await cleanup.trackedProduct(task.destination)).toBe('9NBLGGH4R315');
+  expect(await cleanup.trackedProduct(path.join(root, 'other'))).toBe(undefined);
 });

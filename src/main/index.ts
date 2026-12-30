@@ -8,12 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
+import type { AppSnapshot, AuthStatus, DownloadCancelOptions, DownloadTask, Game, UnfinishedInstall, UwpPackageRef, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
 import type { StoreCollectionRequest } from '../shared/store-collections.js';
 import { downloadFailure, releaseVersion, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
-import { demoAccountLibrary, demoAccountProducts, demoDownloads, demoGames, demoLaunchOptions, demoLocales, demoSnapshot, type DemoArtwork } from '../shared/demo-data.js';
+import { demoAccountLibrary, demoAccountProducts, demoDownloads, demoUnfinished, demoGames, demoLaunchOptions, demoLocales, demoSnapshot, type DemoArtwork } from '../shared/demo-data.js';
 import { backendLock, compareVersions } from './backend-package.js';
 import { BackendManager } from './backend.js';
 import { run, spawnTracked } from './process.js';
@@ -49,7 +49,9 @@ import { BackendDiagnostics, setBackendDiagnostics } from './backend-diagnostics
 import { queryGameUpdate } from './game-updates.js';
 import { DownloadProgress, PROGRESS_PREFIX } from './download-progress.js';
 import { DownloadStats } from './download-stats.js';
-import { DownloadCleanup } from './download-cleanup.js';
+import { DownloadCleanup, unfinishedDownload } from './download-cleanup.js';
+import { resolvePackageFile } from './windows-path.js';
+import { downloadPackage, partialPackage } from './uwp-download.js';
 import { InstallQueue, assertActivityCompatible, assertInstallDestination, canonicalInstallPath, installPathsOverlap } from './install-queue.js';
 import { GameDisplayBlocker } from './game-display.js';
 import { GameShortcuts, shortcutArguments, shortcutInstanceData, shortcutInstanceRequest, type ShortcutDestination } from './game-shortcuts.js';
@@ -105,6 +107,7 @@ let overlay: NexusOverlay | undefined;
 let toasts: NexusToasts<BrowserWindow> | undefined;
 let achievementWatch: AchievementWatch | undefined;
 let experimentalUwp: ExperimentalUwp | undefined;
+const sendUwpStatus = (status: unknown) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('experimental-uwp-status', status); };
 const storePackages = new StorePackages();
 let social: SocialServices | undefined;
 let keyringRelay: KeyringRelay | undefined;
@@ -207,6 +210,10 @@ let downloadCleanup: DownloadCleanup;
 const downloadControls = new Map<string, (paused: boolean) => Promise<void>>();
 const downloadLimitControls = new DownloadBandwidthControls();
 const installQueue = new InstallQueue(() => finishShortcutSession());
+/** Downloads being stopped to let another go first. 'queue': it goes back in line; 'pause': it waits to be resumed. */
+const stoppingDownloads = new Map<string, 'queue' | 'pause'>();
+/** UWP Store downloads run in this process; aborting one stops it. */
+const uwpDownloads = new Map<string, AbortController>();
 const gameDisplay = new GameDisplayBlocker(powerSaveBlocker);
 const serviceSessions = new Map<string, XodusServiceSession>();
 const preparationControllers = new Map<string, AbortController>();
@@ -361,6 +368,8 @@ function snapshot(): AppSnapshot {
     launcherUpdate: structuredClone(launcherUpdater.state),
     gameUpdates: structuredClone(gameUpdates),
     downloadProgressSupported: Boolean(backend.current.capabilities.streamingProgressJson),
+    activeDownload: installQueue.activeId,
+    downloadOrder: installQueue.waiting,
     gameOperation: gameOperation ? structuredClone(gameOperation) : undefined,
   };
 }
@@ -681,22 +690,13 @@ async function prepareInstall(request: InstallRequest, updateGame?: Game, conten
     ...store.games.filter(game => game.id !== updateGame?.id && game.id !== content?.game.id).map(game => game.path),
     app.getPath('userData'), store.settings.runtimeRoot,
   ]);
-  if (updateGame) {
-    const actual = await fs.realpath(destination);
-    if (actual !== await fs.realpath(updateGame.path)) throw new Error('Update destination differs from the installed game.');
-    if (await backend.externalDownloadRunning()) throw new Error('Another Xodus download is running. Wait before updating this game.');
-    const processes = await run('ps', ['-eo', 'args='], { maxOutput: 2_000_000 });
-    if (processes.code !== 0) throw new Error('Could not verify that the game is closed. Update was not started.');
-    const executable = updateGame.executable ? path.basename(updateGame.executable).toLowerCase() : '';
-    if (processes.output.split('\n').some((line) => {
-      const command = line.toLowerCase();
-      return (/xodus-cli\s+run\s/.test(command) || /(?:wine|proton)/.test(command) &&
-        (command.includes(actual.toLowerCase()) || executable.length > 0 && command.includes(executable)));
-    })) throw new Error('A game process is active. Close the game before updating files in place.');
-  }
+  if (updateGame) await assertUpdatable(updateGame, destination);
   const id = randomUUID();
+  // Files from an earlier download are picked up where they left off.
+  const finishing = !content && await unfinishedDownload(destination);
   const task: DownloadTask = {
     id,
+    ...(finishing ? { finishing } : {}),
     kind: content ? 'content' : updateGame ? 'update' : 'install',
     gameId: content?.game.id ?? updateGame?.id,
     title: request.title.trim() || productId,
@@ -712,31 +712,309 @@ async function prepareInstall(request: InstallRequest, updateGame?: Game, conten
   };
   await store.addDownload(task);
   void enrichDownloadCovers([task], market).catch(() => { /* Artwork is optional. */ });
+  queueDownload(task, { binary, market, updateGame, content });
+  emitSnapshot();
+  return id;
+}
+
+/** An update changes the game's files in place: the game has to be closed, with no other download writing to it. */
+async function assertUpdatable(updateGame: Game, destination: string): Promise<void> {
+  const actual = await fs.realpath(destination);
+  if (actual !== await fs.realpath(updateGame.path)) throw new Error('Update destination differs from the installed game.');
+  if (await backend.externalDownloadRunning()) throw new Error('Another Xodus download is running. Wait before updating this game.');
+  const processes = await run('ps', ['-eo', 'args='], { maxOutput: 2_000_000 });
+  if (processes.code !== 0) throw new Error('Could not verify that the game is closed. Update was not started.');
+  const executable = updateGame.executable ? path.basename(updateGame.executable).toLowerCase() : '';
+  if (processes.output.split('\n').some((line) => {
+    const command = line.toLowerCase();
+    return (/xodus-cli\s+run\s/.test(command) || /(?:wine|proton)/.test(command) &&
+      (command.includes(actual.toLowerCase()) || executable.length > 0 && command.includes(executable)));
+  })) throw new Error('A game process is active. Close the game before updating files in place.');
+}
+
+/** Game folders with a download that never finished and nothing in the queue for them: library games,
+ * folders left by earlier queue entries, and folders straight inside the install folder. */
+async function unfinishedInstalls(): Promise<UnfinishedInstall[]> {
+  const busy = new Set(store.downloads.filter(task => ['running', 'queued', 'paused'].includes(task.status)).map(task => task.destination));
+  const found = new Map<string, UnfinishedInstall>();
+  const modified = (folder: string) => fs.stat(folder).then(stat => stat.mtime.toISOString(), () => undefined);
+  for (const game of store.games) {
+    if (!game.storeId || game.installState !== 'incomplete' || busy.has(game.path) || !await unfinishedDownload(game.path)) continue;
+    found.set(game.path, { path: game.path, title: game.title, productId: game.storeId, gameId: game.id, coverUrl: game.coverUrl, modifiedAt: await modified(game.path) });
+  }
+  for (const task of store.downloads) {
+    if (task.kind !== 'install' || task.uwp || task.gameId || !['failed', 'cancelled'].includes(task.status)) continue;
+    if (busy.has(task.destination) || found.has(task.destination) || !await unfinishedDownload(task.destination)) continue;
+    found.set(task.destination, { path: task.destination, title: task.title, productId: task.productId, downloadId: task.id,
+      selectedContentId: task.selectedContentId, selectionMarket: task.selectionMarket, coverUrl: task.coverUrl, modifiedAt: await modified(task.destination) });
+  }
+  const root = store.settings.installRoot;
+  const entries = root ? await fs.readdir(root, { withFileTypes: true }).catch(() => []) : [];
+  for (const entry of entries.slice(0, 500)) {
+    const folder = path.join(root, entry.name);
+    if (!entry.isDirectory() || entry.name.startsWith('.') || busy.has(folder) || found.has(folder) || store.games.some(game => game.path === folder)) continue;
+    if (!await unfinishedDownload(folder)) continue;
+    const productId = (await inspectGameDirectory(folder).catch(() => undefined))?.storeId ?? await downloadCleanup.trackedProduct(folder);
+    if (!productId) continue;
+    found.set(folder, { path: folder, title: entry.name, productId, modifiedAt: await modified(folder) });
+  }
+  const list = [...found.values()];
+  // Folders found on disk only have a product ID: the Store gives the cover.
+  const missing = list.filter(item => !item.coverUrl);
+  if (missing.length) {
+    const art = await catalog.artwork(missing.map(item => item.productId), currentMarket()).catch(() => new Map<string, DemoArtwork>());
+    for (const item of missing) item.coverUrl = art.get(item.productId)?.coverUrl;
+  }
+  return list;
+}
+
+/** Finishes a library game whose download never finished, into its own folder. */
+async function finishGameInstall(id: string): Promise<string> {
+  const game = store.games.find(entry => entry.id === id);
+  if (!game?.storeId) throw Error('This game has no Store ID, so Nexus K can\'t download the rest of it.');
+  if (!await unfinishedDownload(game.path)) throw Error('There\'s no unfinished download in this game\'s folder.');
+  return startInstall({ productId: game.storeId, title: game.title, destination: game.path }, game);
+}
+
+interface DownloadContext { binary: string; market: string; updateGame?: Game; content?: { game: Game; pkg: ContentPackage; manager: GameContent } }
+
+/** Puts a download in line (at index, else last). Stopped to let another go first, the same job goes back in line. */
+function queueDownload(task: DownloadTask, { binary, market, updateGame, content }: DownloadContext, index?: number): void {
+  const { id, destination } = task;
   const identity = `${authState.username}:${binary}:${market}`;
   const isCancelled = () => task.status === 'cancelled';
   installQueue.enqueue({ id, run: async () => {
-    if (shutdownStarted) throw Error('The launcher is closing.');
-    if (identity !== `${authState.username}:${backend.current.binaryPath}:${currentMarket()}`) throw Error('Account, backend or Store market changed. Retry the installation.');
-    if (await backend.externalDownloadRunning()) throw Error('Another Xodus download is running outside this queue.');
+    if (shutdownStarted) throw Error('Nexus K is closing.');
+    if (identity !== `${authState.username}:${backend.current.binaryPath}:${currentMarket()}`) throw Error('Your account, the backend or the Store region changed after this was queued. Retry to start it again.');
+    if (await backend.externalDownloadRunning()) throw Error('Another Xodus download is running outside Nexus K. Wait for it to finish, then retry.');
     await assertInstallDestination(destination, store.games.filter(game => game.id !== updateGame?.id && game.id !== content?.game.id).map(game => game.path));
     if (gameOperation && ['preparing', 'running', 'stopping'].includes(gameOperation.status)) {
       const playing = store.games.find(game => game.id === gameOperation?.gameId);
       if (playing && (playing.id === content?.game.id || installPathsOverlap(destination, await canonicalInstallPath(playing.path)))) throw Error('Close this game before changing its installed files.');
     }
     if (shutdownStarted || isCancelled()) return;
-    await downloadCleanup.prepare(task);
+    await downloadCleanup.prepare(task, store.settings.installRoot);
     if (shutdownStarted || isCancelled()) return;
-    await store.updateDownload(id, { status: 'running', phase: updateGame ? 'Checking installed files with Xodus…' : 'Starting Xodus streaming…' });
+    await store.updateDownload(id, { status: 'running', error: undefined, phase: task.finishing ? 'Checking the files already downloaded…' : updateGame ? 'Checking installed files with Xodus…' : 'Starting Xodus streaming…' });
     if (shutdownStarted || isCancelled()) return;
     await runDownload(task, binary, market, updateGame, content);
+    // Stopped so another download could go first: back in line, right behind it.
+    if (task.status === 'queued') return 1;
   }, failed: async error => {
     if (isCancelled()) return;
-    task.status = 'failed'; task.error = (error as Error).message; task.phase = 'Installation could not be started';
+    task.status = 'failed'; task.error = (error as Error).message; task.phase = 'The install couldn\'t start';
     task.finishedAt = new Date().toISOString();
     await store.updateDownload(id, task); emitSnapshot();
-  } });
+  } }, index);
+}
+
+/** Stops a download without cancelling it: its progress is saved, and it picks up from there when it runs again. */
+function stopDownload(id: string, mode: 'queue' | 'pause'): boolean {
+  const task = store.downloads.find(entry => entry.id === id);
+  if (!task || stoppingDownloads.has(id) || downloadCancellations.has(id) || shutdownStarted) return false;
+  // The last step can't be interrupted safely; whatever is next starts right after it.
+  if (task.stage === 'finalizing') return false;
+  const uwp = uwpDownloads.get(id), child = operations.get(id);
+  if (!uwp && (!child || !backend.current.capabilities.streamingControls)) return false;
+  stoppingDownloads.set(id, mode);
+  task.controlPending = true;
+  task.phase = mode === 'queue' ? 'Saving progress so another download can go first…' : 'Pausing and saving progress…';
+  if (uwp) uwp.abort();
+  else if (!child!.kill('SIGINT')) { stoppingDownloads.delete(id); task.controlPending = false; return false; }
   emitSnapshot();
-  return id;
+  return true;
+}
+
+/** Adds an older UWP Store game to the Install Queue. Only games the account owns are downloaded, or free ones anyone can get. */
+async function queueUwpGame(request: unknown): Promise<string> {
+  const fields = (request && typeof request === 'object' ? request : {}) as { productId?: unknown; title?: unknown; turnOn?: unknown };
+  const productId = typeof fields.productId === 'string' && /^[A-Z0-9]{12}$/i.test(fields.productId) ? fields.productId.toUpperCase() : undefined;
+  const title = typeof fields.title === 'string' && fields.title.trim() ? fields.title.trim().slice(0, 200) : 'This game';
+  if (!productId) throw Error('This Store product has no valid product ID.');
+  if (store.settings.experimentalUwp !== true && fields.turnOn !== true) throw Error('Turn on Experimental UWP Mode in Settings first.');
+  ensureIdle('install');
+  const active = store.downloads.filter(task => ['running', 'queued', 'paused'].includes(task.status));
+  if (active.some(task => task.productId === productId)) throw Error(`${title} is already in the Install Queue.`);
+  if (active.length >= 100) throw Error('The Install Queue is full. Cancel a download before adding another.');
+  const market = currentMarket();
+  const info = await storePackages.info(productId, market);
+  if (!info.free) {
+    accountLibrary.select(authState.username, backend.current.capabilities.library ? backend.current.binaryPath : undefined, market);
+    const owned = await accountLibrary.activeProductIds(true).catch(() => { throw Error('Sign in and let your library load, then try again. Nexus K checks that you own a game before downloading it.'); });
+    if (!owned.includes(productId)) {
+      // Owned through a bundle, another edition or the console version shows up under other product IDs.
+      const keys = await catalog.ownershipKeys([productId, ...owned], market);
+      if (!ownsGame(productId, owned, keys)) throw Error(`${title} isn't on your Microsoft account. Buy it in the Microsoft Store first, or check you're signed in with the account that owns it.`);
+    }
+  }
+  const file = pickGamePackage(await storePackages.files(info.wuCategoryId), info.packageFamilyName);
+  if (!file) throw Error(`Microsoft lists no Windows package for ${title} that wine-pogue can run.`);
+  if (encryptedPackage(file.fileName)) throw Error(`${title} only comes as an encrypted package that only Windows can open, so Nexus K can't install it.`);
+  const destination = path.join(store.settings.installRoot, 'UWP', file.identityName);
+  await assertInstallDestination(destination, [...active.map(task => task.destination), app.getPath('userData'), store.settings.runtimeRoot]);
+  if (store.settings.experimentalUwp !== true) { await store.setSettings({ experimentalUwp: true }); emitSnapshot(); }
+  const { updateId, revision, identifier, fileName, identityName } = file;
+  const task: DownloadTask = {
+    id: randomUUID(), kind: 'install', title, productId, destination, selectionMarket: market,
+    status: 'queued', progress: null, phase: 'Waiting in install queue', log: [], startedAt: new Date().toISOString(),
+    uwp: { updateId, revision, identifier, fileName, identityName },
+  };
+  await store.addDownload(task);
+  void enrichDownloadCovers([task], market).catch(() => { /* Artwork is optional. */ });
+  await queueUwpInstall(task);
+  emitSnapshot();
+  return task.id;
+}
+
+/** Where a UWP game's Store package downloads to, next to the folder wine-pogue unpacks it into. */
+function uwpPackageFile(task: DownloadTask): string {
+  const ref = task.uwp!;
+  const extension = /\.(appx|msix)(bundle)?$/i.exec(ref.fileName)?.[0].toLowerCase() ?? '.appx';
+  return path.join(path.dirname(task.destination), '.downloads', `${ref.identifier.replace(/[^\w.~-]/g, '_')}${extension}`);
+}
+
+/** Puts a UWP install in line. Stopped to let another go first, it goes back in line and continues its download. */
+async function queueUwpInstall(task: DownloadTask, index?: number): Promise<void> {
+  Object.assign(task, { status: 'queued', phase: 'Waiting in install queue', error: undefined, finishedAt: undefined, canPause: false, controlPending: false });
+  await store.updateDownload(task.id, task);
+  const { id } = task, isCancelled = () => task.status === 'cancelled';
+  installQueue.enqueue({ id, run: async () => {
+    if (shutdownStarted) throw Error('Nexus K is closing.');
+    if (isCancelled()) return;
+    await store.updateDownload(id, { status: 'running', error: undefined, phase: 'Getting ready…' });
+    await runUwpInstall(task);
+    if (task.status === 'queued') return 1;
+  }, failed: async error => {
+    if (isCancelled()) return;
+    Object.assign(task, { status: 'failed', error: (error as Error).message, phase: 'The install couldn\'t finish', finishedAt: new Date().toISOString(),
+      canPause: false, controlPending: false, stage: undefined, bytesPerSecond: undefined, transferRate: undefined });
+    await store.updateDownload(id, task); emitSnapshot();
+  } }, index);
+}
+
+/** Downloads a UWP game's Store package (continuing where it stopped), unpacks it with wine-pogue and adds it to the library. */
+async function runUwpInstall(task: DownloadTask): Promise<void> {
+  const { id } = task, controller = new AbortController(), file = uwpPackageFile(task), stats = new DownloadStats(task, scheduleSnapshot);
+  uwpDownloads.set(id, controller);
+  const step = (stage: DownloadTask['stage'], phase: string, canPause = false) => {
+    Object.assign(task, { stage, phase, canPause, bytesPerSecond: undefined, transferRate: undefined }); emitSnapshot();
+  };
+  try {
+    if (!(await experimentalUwp!.refresh()).installed) {
+      step('initializing', 'Installing wine-pogue, which runs UWP games…');
+      await experimentalUwp!.install(sendUwpStatus);
+    }
+    if (controller.signal.aborted) throw Error('Stopped.');
+    if (!await fs.stat(file).then(() => true, () => false)) {
+      step('metadata', 'Getting the download from the Microsoft Store…');
+      let url = await storePackages.url(task.uwp!), attempt = new AbortController();
+      // Pause holds the download where it is: its connection closes, and opens again from the same byte on resume.
+      let hold: { resume: () => void; resumed: Promise<void> } | undefined;
+      const stopAttempt = () => attempt.abort();
+      controller.signal.addEventListener('abort', stopAttempt);
+      // Stopped while it was asking for the link: the listener came too late to hear it.
+      if (controller.signal.aborted) attempt.abort();
+      downloadControls.set(id, async paused => {
+        if (paused && !hold) {
+          let resume!: () => void;
+          hold = { resume: () => resume(), resumed: new Promise<void>(done => { resume = done; }) };
+          attempt.abort();
+          Object.assign(task, { status: 'paused', phase: 'Paused', bytesPerSecond: 0, transferRate: undefined }); emitSnapshot();
+        } else if (!paused && hold) {
+          const held = hold; hold = undefined;
+          Object.assign(task, { status: 'running', phase: 'Downloading game files' }); emitSnapshot();
+          held.resume();
+        }
+      });
+      step('downloading', 'Downloading game files', true);
+      task.streams = 1;
+      for (;;) {
+        try {
+          await downloadPackage(url, file, attempt.signal, progress => {
+            Object.assign(task, progress, {
+              progress: progress.totalBytes ? Math.min(99, Math.floor(progress.downloadedBytes / progress.totalBytes * 100)) : null,
+              transferRate: progress.bytesPerSecond ? `${(progress.bytesPerSecond / 1048576).toFixed(2)} MiB/s` : undefined,
+            });
+            stats.record(); scheduleSnapshot();
+          });
+          break;
+        } catch (error) {
+          if (controller.signal.aborted || !hold) throw error;
+          await Promise.race([hold.resumed, new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true }))]);
+          if (controller.signal.aborted) throw error;
+          attempt = new AbortController();
+          // The link can expire during a long pause.
+          url = await storePackages.url(task.uwp!).catch(() => url);
+        }
+      }
+      controller.signal.removeEventListener('abort', stopAttempt);
+      downloadControls.delete(id);
+    }
+    // Unpacking can't be stopped halfway; whatever is next starts right after it.
+    step('finalizing', 'Unpacking with wine-pogue…');
+    const folder = await experimentalUwp!.extractPackage(file, path.dirname(task.destination));
+    const game = await importGame(folder);
+    if (!game) throw Error('wine-pogue unpacked the game, but Nexus K couldn\'t add it to your library.');
+    await store.patchGame(game.id, {
+      launchTools: { ...normalizeLaunchTools(game.launchTools), experimentalUwp: true },
+      ...(!game.storeId ? { storeId: task.productId } : {}),
+    });
+    await fs.rm(file, { force: true }).catch(() => undefined);
+    Object.assign(task, { status: 'complete', progress: 100, stage: undefined, phase: 'Installation complete', gameId: game.id, destination: folder,
+      finishedAt: new Date().toISOString(), canPause: false, bytesPerSecond: undefined, transferRate: undefined });
+    await store.updateDownload(id, task);
+    downloadNotifications.complete(task);
+  } catch (error) {
+    const stopped = stoppingDownloads.get(id), cancelled = cancelledDownloads.delete(id);
+    stoppingDownloads.delete(id);
+    if (!cancelled && !stopped && !(shutdownStarted && controller.signal.aborted)) throw error;
+    Object.assign(task, { controlPending: false, stage: undefined, bytesPerSecond: undefined, transferRate: undefined, error: undefined },
+      cancelled ? { status: 'cancelled', phase: 'Cancelled', canPause: false, finishedAt: new Date().toISOString() }
+        : stopped === 'queue' ? { status: 'queued', phase: 'Waiting in install queue', canPause: false }
+          : { status: 'paused', phase: shutdownStarted ? 'Paused — resume to pick up where it left off' : 'Paused', canPause: true });
+    await store.updateDownload(id, task);
+  } finally { uwpDownloads.delete(id); downloadControls.delete(id); emitSnapshot(); }
+}
+
+/** Puts a paused download back in line under its own queue entry, so it keeps its files and the right to delete them. */
+async function requeuePaused(task: DownloadTask, index?: number): Promise<void> {
+  if (task.uwp) { await queueUwpInstall(task, index); return; }
+  if (task.kind === 'content') {
+    // Content is re-planned against the installed game: it continues as a new queue entry.
+    if (!task.gameId) throw Error('This add-on download has no game.');
+    task.status = 'cancelled';
+    try { await installGameContent(task.gameId, task.productId); await store.removeDownload(task.id); }
+    catch (error) { task.status = 'paused'; throw error; }
+    return;
+  }
+  const binary = requireBackend('streaming');
+  if (!backend.current.capabilities.streamingControls) throw Error('Update the Nexus backend in Settings to resume a saved download.');
+  const market = currentMarket();
+  if (task.selectionMarket && task.selectionMarket !== market) throw Error(`This download was started in the ${task.selectionMarket} Store region. Switch back to it in Settings to resume it.`);
+  const updateGame = task.kind === 'update' && task.gameId ? store.games.find(game => game.id === task.gameId) : undefined;
+  if (task.kind === 'update' && !updateGame) throw Error('The game this update is for is no longer in your library.');
+  Object.assign(task, { status: 'queued', phase: 'Waiting in install queue', error: undefined, finishedAt: undefined, canPause: false, controlPending: false });
+  await store.updateDownload(task.id, task);
+  queueDownload(task, { binary, market, updateGame }, index);
+}
+
+/** Starts a waiting or paused download now. The one running steps aside, its progress saved, and goes back to the front of the line. */
+async function downloadNow(id: string): Promise<void> {
+  if (downloadCancellations.has(id)) throw Error('This download is being cancelled.');
+  const task = store.downloads.find(entry => entry.id === id);
+  if (!task || !['queued', 'paused'].includes(task.status)) throw Error('This download isn\'t waiting to run.');
+  const active = installQueue.activeId;
+  if (active === id) {
+    const control = downloadControls.get(id);
+    if (!control) throw Error('This download can\'t be resumed right now.');
+    return control(false);
+  }
+  ensureIdle('install');
+  if (task.status === 'paused') await requeuePaused(task, 0);
+  else installQueue.move(id, 0);
+  const current = active ? store.downloads.find(entry => entry.id === active) : undefined;
+  if (current) stopDownload(current.id, current.status === 'paused' ? 'pause' : 'queue');
+  emitSnapshot();
 }
 
 async function runDownload(task: DownloadTask, binary: string, market: string, updateGame?: Game, content?: { game: Game; pkg: ContentPackage; manager: GameContent }): Promise<void> {
@@ -813,18 +1091,25 @@ async function runDownload(task: DownloadTask, binary: string, market: string, u
   await tracked.result.then(async (result) => {
     finishControls();
     const cancelled = cancelledDownloads.delete(id);
+    const stopped = stoppingDownloads.get(id); stoppingDownloads.delete(id);
     task.exitCode = result.code;
     task.finishedAt = new Date().toISOString();
     task.status = cancelled || result.code === 130 ? 'cancelled' : result.code === 0 && (!structured || progressTracker.terminal === 'complete') ? 'complete' : 'failed';
     if (task.status === 'cancelled') task.error = undefined;
     if (shutdownStarted && controllable && !cancelled && task.status !== 'complete') task.status = 'paused';
     task.progress = task.status === 'complete' ? 100 : task.progress;
-    task.phase = task.status === 'complete' ? updateGame ? 'Update complete' : 'Installation complete' : task.status === 'cancelled' ? 'Cancelled by user' : structured && result.code === 0 ? 'The backend did not confirm a completed installation.' : `Xodus exited with code ${result.code}`;
-    if (task.status === 'failed') task.error = downloadFailure(task.log, result.code);
+    task.phase = task.status === 'complete' ? updateGame && !task.finishing ? 'Update complete' : 'Installation complete' : task.status === 'cancelled' ? 'Cancelled' : 'The download stopped before it finished';
+    if (task.status === 'failed') task.error = structured && result.code === 0
+      ? 'The download ended without confirming that every file arrived. Retry to check the files and finish it.' : downloadFailure(task.log, result.code);
     if (task.status === 'paused') {
-      task.phase = 'Paused — resume to restore saved download checkpoints';
+      task.phase = 'Paused — resume to pick up where it left off';
       task.canPause = true; task.error = undefined; task.finishedAt = undefined;
     }
+    // Stopped so another download could go first: it picks up its saved progress when it runs again.
+    if (stopped && !cancelled && !shutdownStarted && task.status !== 'complete') Object.assign(task, {
+      status: stopped === 'queue' ? 'queued' : 'paused', phase: stopped === 'queue' ? 'Waiting in install queue' : 'Paused',
+      canPause: stopped === 'pause', error: undefined, exitCode: undefined, finishedAt: undefined, controlPending: false, bytesPerSecond: undefined, transferRate: undefined,
+    });
     if (task.status === 'complete' && content) {
       try { await content.manager.complete(content.game, content.pkg); }
       catch (error) { task.status = 'failed'; task.error = (error as Error).message; task.phase = 'Content metadata validation failed. Files were kept for repair.'; }
@@ -851,10 +1136,11 @@ async function runDownload(task: DownloadTask, binary: string, market: string, u
   }).catch(async (error) => {
     finishControls();
     operations.delete(id);
+    stoppingDownloads.delete(id);
     const cancelled = cancelledDownloads.delete(id);
     task.status = cancelled ? 'cancelled' : 'failed';
-    task.error = cancelled ? undefined : (error as Error).message;
-    task.phase = cancelled ? 'Cancelled by user' : 'The process could not be started';
+    task.error = cancelled ? undefined : `Nexus K couldn't start the Xodus download: ${(error as Error).message}`;
+    task.phase = cancelled ? 'Cancelled' : 'The download couldn\'t start';
     task.finishedAt = new Date().toISOString();
     await store.updateDownload(id, task);
     emitSnapshot();
@@ -862,10 +1148,22 @@ async function runDownload(task: DownloadTask, binary: string, market: string, u
   finishShortcutSession();
 }
 
+/** Whether cancelling can delete what was downloaded. */
+async function cancelOptions(task: DownloadTask): Promise<DownloadCancelOptions> {
+  if (task.uwp) {
+    const file = uwpPackageFile(task), found = await Promise.all([file, partialPackage(file)].map(item => fs.stat(item).then(() => true, () => false)));
+    return found.some(Boolean) ? { deleteFilesAllowed: true }
+      : { deleteFilesAllowed: false, nothingToDelete: true, reason: 'Nothing has been downloaded for this game yet.' };
+  }
+  const { locked, roots } = downloadCleanupProtection(task);
+  return downloadCleanup.options(task, locked, roots, store.settings.installRoot);
+}
+
 function downloadCleanupProtection(task: DownloadTask) {
   return {
+    // A finished queue entry doesn't hold its folder: an installed game is protected through the library.
     locked: [...store.games.map(game => game.path),
-      ...store.downloads.filter(other => other.id !== task.id && ['queued', 'running', 'paused', 'complete'].includes(other.status)).map(other => other.destination),
+      ...store.downloads.filter(other => other.id !== task.id && ['queued', 'running', 'paused'].includes(other.status)).map(other => other.destination),
       ...['/boot', '/dev', '/etc', '/proc', '/run', '/sys', '/usr', '/var', app.getPath('userData'), store.settings.runtimeRoot, store.settings.externalXodusRoot].filter(Boolean)],
     roots: ['/', '/tmp', os.homedir(), store.settings.installRoot].filter(Boolean),
   };
@@ -887,12 +1185,15 @@ function cancelDownload(id: string, mode: 'keep' | 'delete-files' = 'keep'): Pro
     let stopped = false;
     try {
       if (mode === 'delete-files') {
-        const { locked, roots } = downloadCleanupProtection(task), options = await downloadCleanup.options(task, locked, roots);
+        const options = await cancelOptions(task);
         if (!options.deleteFilesAllowed) throw Error(options.reason);
       }
       cancellableDownload(id); // Completion may have happened while checking the filesystem.
-      const child = operations.get(id);
-      if (child) {
+      const child = operations.get(id), uwp = uwpDownloads.get(id);
+      // Already stopping to let another download go first: it ends as cancelled instead.
+      if (stoppingDownloads.has(id) && (child || uwp)) { cancelledDownloads.add(id); stopped = true; }
+      else if (uwp) { cancelledDownloads.add(id); uwp.abort(); stopped = true; }
+      else if (child) {
         cancelledDownloads.add(id);
         if (!child.kill('SIGINT')) { cancelledDownloads.delete(id); throw Error('The download could not be stopped. Files were not deleted.'); }
         stopped = true;
@@ -904,13 +1205,14 @@ function cancelDownload(id: string, mode: 'keep' | 'delete-files' = 'keep'): Pro
       await installQueue.settled(id);
       if (operations.has(id) || installQueue.has(id)) throw Error('The download is still stopping. Files were not deleted.');
       if (task.status !== 'cancelled') throw Error('The installation state changed. Files were not deleted.');
-      if (mode === 'delete-files') {
+      if (mode === 'delete-files' && task.uwp) for (const file of [uwpPackageFile(task), partialPackage(uwpPackageFile(task))]) await fs.rm(file, { force: true });
+      else if (mode === 'delete-files') {
         if (await backend.externalDownloadRunning()) throw Error('Another Xodus download is running. Files were not deleted.');
         const { locked, roots } = downloadCleanupProtection(task);
-        await downloadCleanup.remove(task, locked, roots);
+        await downloadCleanup.remove(task, locked, roots, store.settings.installRoot);
       }
       await store.updateDownload(id, { error: undefined, phase: mode === 'delete-files'
-        ? 'Cancelled; downloaded files were deleted.' : 'Cancelled; downloaded files and checkpoints were kept.' });
+        ? 'Cancelled, and its downloaded files were deleted' : 'Cancelled. Its downloaded files were kept, so it can be finished later' });
     } catch (error) {
       if (stopped) await store.updateDownload(id, { error: error instanceof Error ? error.message : 'Cancellation cleanup failed.' });
       throw error;
@@ -998,14 +1300,17 @@ async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<
     storeId: inspected.storeId ?? game.storeId,
   });
   emitSnapshot();
-  const binary = requireBackend('run');
-  if (inspected.installState !== 'ready') throw new Error(inspected.installMessage ?? 'The installation is not ready for Xodus run.');
-  const locale = supportedGameLocale(game.locale ?? '', await gameLocales(game));
-  const titleId = await gameTitleId(game);
-  // Experimental UWP Mode: this game runs straight through wine-pogue, not Xodus run.
+  // Experimental UWP Mode: this game runs straight through wine-pogue, not Xodus run, so it needs
+  // neither the backend nor Xodus' container: just its own unpacked files.
   const uwpMode = store.settings.experimentalUwp === true && game.launchTools?.experimentalUwp === true;
   const pogueWine = uwpMode ? await experimentalUwp?.wine() : undefined;
   if (uwpMode && !pogueWine) throw new Error('This game uses Experimental UWP Mode, but wine-pogue is not installed. Turn Experimental UWP Mode on again in Settings.');
+  const binary = pogueWine ? '' : requireBackend('run');
+  const pogueExecutable = pogueWine && inspected.executable?.trim() ? await resolvePackageFile(game.path, inspected.executable) : undefined;
+  if (pogueWine && !pogueExecutable) throw new Error('The game\'s files are missing its program. Reinstall it from the Store.');
+  if (!pogueWine && inspected.installState !== 'ready') throw new Error(inspected.installMessage ?? 'The installation is not ready for Xodus run.');
+  const locale = supportedGameLocale(game.locale ?? '', await gameLocales(game));
+  const titleId = await gameTitleId(game);
   const wine = pogueWine ?? selectedWinePath(store.settings.winePath, store.settings.runtimeRoot, runtime.current.winePath);
   if (!wine) throw new Error('Select a Wine/Xodus Proton binary in Settings.');
   try { await fs.access(wine, constants.X_OK); }
@@ -1019,7 +1324,6 @@ async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<
   if (!pogueWine && !backendPatch && backend.current.source === 'external') {
     throw new Error('Play needs the Nexus backend, not the external Xodus build. Install the Nexus backend in Settings → Xodus backend.');
   }
-  if (pogueWine && !inspected.executable?.trim()) throw new Error('The package manifest has no launch executable.');
   const args = pogueWine ? [] : gameLaunchArguments(inspected, wine, store.settings.market, backendPatch);
   const operationId = `game-${id}`;
   const dataRoot = path.dirname(store.settings.runtimeRoot);
@@ -1053,7 +1357,7 @@ async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<
   const addGameLog = (line: string) => gameLog.push(line);
   writeLaunchLog(`Game: ${game.title}`);
   writeLaunchLog(`Mode: package manifest; cloud saves: ${cloudRuntime ? 'enabled' : 'not available in active runtime'}; verbose logs: ${verboseLogs ? 'on' : 'off'}`);
-  writeLaunchLog(`Backend: ${binary}`);
+  writeLaunchLog(pogueWine ? 'Backend: not used (Experimental UWP Mode)' : `Backend: ${binary}`);
   writeLaunchLog(`Wine: ${wine}`);
   emitSnapshot();
   let serviceSession: XodusServiceSession | undefined;
@@ -1135,7 +1439,7 @@ async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<
     if (protonRunner) await removeOldFsr4({ gameRoot: game.path, executable: inspected.executable ?? game.executable, prefix: path.join(compatibilityDataPath, 'pfx'), log: addGameLog })
       .catch(error => addGameLog(`Old FSR 4 files were not removed: ${(error as Error).message}`));
     steamSignal?.throwIfAborted();
-    const tracked = await spawnGameProcess(pogueWine ? launchWrapper.command : binary, pogueWine ? [path.join(game.path, inspected.executable!)] : args, {
+    const tracked = await spawnGameProcess(pogueWine ? launchWrapper.command : binary, pogueWine ? [pogueExecutable!] : args, {
       cwd: game.path,
       // The Proton runner script hands the game the real session bus back, so `xodus run` itself
       // can use the keyring relay. Other launch chains keep the real bus throughout.
@@ -1364,6 +1668,7 @@ async function loadDemoCovers(): Promise<void> {
   const ids = [...new Set([
     ...demoGames.flatMap((game) => (game.storeId ? [game.storeId] : [])),
     ...demoDownloads.flatMap((task) => (task.productId ? [task.productId] : [])),
+    ...demoUnfinished.map(item => item.productId),
     ...demoAccountProducts.map(product => product.productId),
   ])];
   for (const [id, images] of await catalog.artwork(ids, snapshot().settings.market)) demoArtwork.set(id, images);
@@ -1413,6 +1718,11 @@ function registerDemoIpc(catalogMarket: () => string): void {
   ipcMain.handle('update-installed-game', (_event, id: string) => id);
   ipcMain.handle('cancel-download', () => {});
   ipcMain.handle('download-cancel-options', () => ({ deleteFilesAllowed: false, reason: 'File deletion is unavailable in demo mode.' }));
+  ipcMain.handle('pause-download', () => {});
+  ipcMain.handle('resume-download', () => {});
+  ipcMain.handle('move-download', () => {});
+  ipcMain.handle('unfinished-installs', (): UnfinishedInstall[] => demoUnfinished.map(item => ({ ...item, coverUrl: demoArtwork.get(item.productId)?.coverUrl })));
+  ipcMain.handle('finish-game-install', () => 'demo-download');
   ipcMain.handle('remove-download', () => {});
   ipcMain.handle('clear-finished-downloads', () => {});
   ipcMain.handle('import-game', () => null);
@@ -1567,42 +1877,28 @@ function registerIpc(): void {
     if (!game.storeId || game.installState !== 'ready') throw new Error('This game has no verified Store ID or complete installation to update.');
     return startInstall({ productId: game.storeId, title: game.title, destination: game.path }, game);
   });
-  ipcMain.handle('download-cancel-options', async (_event, id: string) => {
-    const task = cancellableDownload(id), { locked, roots } = downloadCleanupProtection(task);
-    return downloadCleanup.options(task, locked, roots);
-  });
+  ipcMain.handle('download-cancel-options', async (_event, id: string) => cancelOptions(cancellableDownload(id)));
   ipcMain.handle('cancel-download', async (_event, id: string, mode?: 'keep' | 'delete-files') => cancelDownload(id, mode));
   ipcMain.handle('pause-download', (_event, id: string) => {
     if (downloadCancellations.has(id)) throw Error('This download is being cancelled.');
     const control = downloadControls.get(id);
-    if (!control) throw new Error('Pause requires a backend with download controls. Update the Nexus backend in Settings.');
-    return control(true);
-  });
-  ipcMain.handle('resume-download', (_event, id: string) => {
-    if (downloadCancellations.has(id)) throw Error('This download is being cancelled.');
-    const control = downloadControls.get(id);
-    if (!control) {
-      if (!backend.current.capabilities.streamingControls) throw new Error('Update the Nexus backend in Settings before resuming a saved download.');
-      const task = store.downloads.find(entry => entry.id === id);
-      if (!task || task.status !== 'paused' || operations.has(id)) throw new Error('This download cannot be resumed.');
-      // Remove only the stale queue row, never files/checkpoints. The new backend
-      // process validates package identity and resumes durable byte checkpoints.
-      task.status = 'cancelled';
-      return (async () => {
-        try {
-          const game = task.kind === 'update' && task.gameId ? store.games.find(game => game.id === task.gameId) : undefined;
-          if (task.kind === 'update' && !game) throw new Error('The installed game for this update is no longer in the library.');
-          if (task.kind === 'content') {
-            if (!task.gameId) throw Error('Content download has no parent game.');
-            await installGameContent(task.gameId, task.productId);
-          } else await startInstall({ productId: task.productId, title: task.title, destination: task.destination, selectedContentId: task.selectedContentId, selectionMarket: task.selectionMarket }, game);
-          await store.removeDownload(id);
-        } catch (error) { task.status = 'paused'; throw error; }
-        finally { emitSnapshot(); }
-      })();
+    if (control) return control(true);
+    // A UWP game between steps can't hold in place, so it steps aside with what it has.
+    if (uwpDownloads.has(id)) {
+      if (stopDownload(id, 'pause')) return;
+      throw new Error('This game is being unpacked and can\'t pause now. It finishes shortly.');
     }
-    return control(false);
+    throw new Error('Pausing needs a newer Nexus backend. Update it in Settings.');
   });
+  ipcMain.handle('resume-download', (_event, id: string) => downloadNow(id));
+  ipcMain.handle('move-download', (_event, id: string, offset: number) => {
+    const waiting = installQueue.waiting, index = waiting.indexOf(id);
+    if (index < 0 || !Number.isInteger(offset)) throw Error('This download isn\'t waiting in the queue.');
+    installQueue.move(id, Math.max(0, index + offset));
+    emitSnapshot();
+  });
+  ipcMain.handle('unfinished-installs', () => unfinishedInstalls());
+  ipcMain.handle('finish-game-install', (_event, id: string) => finishGameInstall(id));
   ipcMain.handle('remove-download', async (_event, id: string) => { if (downloadCancellations.size) throw Error('Wait for cancellation cleanup.'); await store.removeDownload(id); emitSnapshot(); });
   ipcMain.handle('clear-finished-downloads', async () => { if (downloadCancellations.size) throw Error('Wait for cancellation cleanup.'); await store.clearFinishedDownloads(); emitSnapshot(); });
   ipcMain.handle('import-game', (_event, input?: string) => importGame(input));
@@ -2123,7 +2419,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-show', () => overlay?.show());
   ipcMain.handle('overlay-rebind', () => overlay?.rebind() ?? '');
   experimentalUwp = new ExperimentalUwp(path.join(app.getPath('userData'), 'wine-pogue'));
-  const sendUwpStatus = (status: unknown) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('experimental-uwp-status', status); };
   ipcMain.handle('experimental-uwp-status', () => experimentalUwp!.refresh());
   ipcMain.handle('experimental-uwp-enable', async () => {
     ensureIdle();
@@ -2132,62 +2427,9 @@ app.whenReady().then(async () => {
     emitSnapshot();
     return status;
   });
-  // Unsupported (UWP) Store games: Xodus can't download their packages, so they're
-  // installed from a package file the player already has, unpacked by wine-pogue.
-  ipcMain.handle('experimental-uwp-install-package', async (_event, request: unknown) => {
-    if (store.settings.experimentalUwp !== true) throw Error('Turn on Experimental UWP Mode in Settings first.');
-    const fields = (request && typeof request === 'object' ? request : {}) as { productId?: unknown; title?: unknown };
-    const productId = typeof fields.productId === 'string' && /^[A-Z0-9]{12}$/i.test(fields.productId) ? fields.productId.toUpperCase() : undefined;
-    const title = typeof fields.title === 'string' ? fields.title.slice(0, 200) : 'the game';
-    if (!productId) throw Error('This Store product has no valid product ID.');
-    const phase = (text?: string) => sendUwpStatus({ ...experimentalUwp!.status, phase: text });
-    // Only games this account owns (or has through Game Pass) are downloaded.
-    phase('Checking that you own this game…');
-    accountLibrary.select(authState.username, backend.current.capabilities.library ? backend.current.binaryPath : undefined, currentMarket());
-    const owned = await accountLibrary.activeProductIds(true).catch(() => { throw Error('Sign in and load your library before installing with Experimental UWP Mode.'); });
-    if (!owned.includes(productId)) {
-      // Owned through a bundle, another edition or the console version shows up under other product IDs.
-      const keys = await catalog.ownershipKeys([productId, ...owned], currentMarket());
-      if (!ownsGame(productId, owned, keys)) throw Error(`Nexus K couldn't find ${title} (${productId}) among the ${owned.length} products on your Microsoft account, including bundles and other editions. If you own it, check you're signed in with that account in Settings.`);
-    }
-    phase('Finding the game\'s package in the Microsoft Store…');
-    const info = await storePackages.info(productId, currentMarket());
-    const file = pickGamePackage(await storePackages.files(info.wuCategoryId), info.packageFamilyName);
-    if (!file) throw Error('Microsoft lists no Windows package for this game that wine-pogue can run.');
-    if (encryptedPackage(file.fileName)) throw Error(`${title} is only delivered as an encrypted Store package. wine-pogue can't run encrypted packages, so it can't be installed in Experimental UWP Mode.`);
-    const downloads = path.join(store.settings.installRoot, 'UWP', '.downloads');
-    await fs.mkdir(downloads, { recursive: true });
-    const extension = /\.(appx|msix)(bundle)?$/i.exec(file.fileName)?.[0].toLowerCase() ?? '.appx';
-    const packagePath = path.join(downloads, `${file.identifier.replace(/[^\w.~-]/g, '_')}${extension}`);
-    let folder: string;
-    try {
-      const packageUrl = await storePackages.url(file);
-      const response = await fetch(packageUrl).catch(error => { throw networkError(new URL(packageUrl).host, error); });
-      if (!response.ok || !response.body) throw Error(`The package download failed (HTTP ${response.status}).`);
-      const total = Number(response.headers.get('content-length') ?? 0);
-      let received = 0, shown = -1;
-      const progress = new Transform({ transform(chunk: Buffer, _encoding, done) {
-        received += chunk.length;
-        const percent = total ? Math.floor(received / total * 100) : -1;
-        if (percent !== shown) { shown = percent; phase(total ? `Downloading ${title}… ${percent}%` : `Downloading ${title}… ${Math.round(received / 1024 ** 2)} MB`); }
-        done(null, chunk);
-      } });
-      await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), progress, createWriteStream(packagePath));
-      phase(`Unpacking ${title} with wine-pogue…`);
-      folder = await experimentalUwp!.extractPackage(packagePath, path.join(store.settings.installRoot, 'UWP'));
-    } finally {
-      await fs.rm(packagePath, { force: true }).catch(() => undefined);
-      phase(undefined);
-    }
-    const game = await importGame(folder);
-    if (!game) return null;
-    await store.patchGame(game.id, {
-      launchTools: { ...normalizeLaunchTools(game.launchTools), experimentalUwp: true },
-      ...(productId && !game.storeId ? { storeId: productId } : {}),
-    });
-    emitSnapshot();
-    return store.games.find(entry => entry.id === game.id) ?? game;
-  });
+  // Older UWP Store games: Xodus can't stream them, so their own Store package is downloaded
+  // through the Install Queue and unpacked by wine-pogue.
+  ipcMain.handle('experimental-uwp-install-package', (_event, request: unknown) => queueUwpGame(request));
   ipcMain.handle('experimental-uwp-disable', async (_event, removeRunner: unknown) => {
     await store.setSettings({ experimentalUwp: false });
     const status = removeRunner === true ? await experimentalUwp!.remove() : await experimentalUwp!.refresh();
@@ -2378,11 +2620,16 @@ app.on('before-quit', (event) => {
       const task = store.downloads.find(entry => entry.id === id);
       if (task && backend.current.capabilities.streamingControls) Object.assign(task, {
         status: 'paused', canPause: true, controlPending: false, transferRate: undefined,
-        phase: 'Paused — resume to restore saved download checkpoints',
+        phase: 'Paused — resume to pick up where it left off',
       });
+    }
+    for (const [id] of uwpDownloads) {
+      const task = store.downloads.find(entry => entry.id === id);
+      if (task) Object.assign(task, { status: 'paused', canPause: true, controlPending: false, transferRate: undefined, bytesPerSecond: undefined, phase: 'Paused — resume to pick up where it left off' });
     }
     await store.save();
     for (const [id, child] of operations) if (!gameProcesses.has(id)) child.kill('SIGINT');
+    for (const controller of uwpDownloads.values()) controller.abort();
     await Promise.allSettled([...downloadCancellations.values()]);
     await authJob?.catch(() => {});
     const runningGames = [...gameProcesses.values()];

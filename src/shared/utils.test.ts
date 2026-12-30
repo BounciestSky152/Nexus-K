@@ -101,7 +101,7 @@ describe('estimated time remaining', () => {
 describe('download failure summary', () => {
   it('prefers safe license guidance and does not mislabel later extraction failures', () => {
     const marker = 'NEXUS_CONTENT_LICENSE_DIAGNOSTIC_V1 content-http 403';
-    expect(downloadFailure([marker, 'untrusted-provider-message'], 1)).toContain('purchased edition');
+    expect(downloadFailure([marker, 'untrusted-provider-message'], 1)).toContain('own this edition');
     expect(downloadFailure([marker, 'untrusted-provider-message'], 1)).not.toContain('untrusted-provider-message');
     expect(downloadFailure([marker, 'NEXUS_CONTENT_LICENSE_DIAGNOSTIC_V1 content-parsed 200', 'extraction failed'], 1)).toContain('extraction failed');
   });
@@ -113,6 +113,22 @@ describe('download failure summary', () => {
       'note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace',
     ];
     expect(downloadFailure(log, 101)).toContain('cache ended before cached_len');
+  });
+  it('says in plain words what went wrong, never just an exit code', () => {
+    expect(downloadFailure(['Error: No space left on device (os error 28)'], 1)).toMatch(/^The install drive is full/);
+    expect(downloadFailure(['error: Permission denied (os error 13)'], 1)).toContain('allowed to write');
+    expect(downloadFailure(['Error: refresh token expired'], 1)).toContain('Sign in again');
+    expect(downloadFailure(['error sending request: dns error: failed to lookup address'], 1)).toContain('internet connection');
+    expect(downloadFailure([], 137)).toContain('ran out of memory');
+    expect(downloadFailure([], 143)).toContain('outside Nexus K');
+    expect(downloadFailure([], 1)).toBe('The download stopped unexpectedly. Retry to pick up where it left off.');
+    for (const text of [downloadFailure(['boom'], 2), downloadFailure([], 2)]) expect(text).not.toMatch(/exit(ed)? (with )?code/i);
+  });
+  it('blames only the last lines, and keeps links and machine records off the screen', () => {
+    // A connection hiccup it recovered from long before isn't why it stopped.
+    expect(downloadFailure(['warning: connection reset, retrying', 'a', 'b', 'c', 'extraction failed'], 1)).toContain('Xodus reported: extraction failed');
+    const shown = downloadFailure(['NEXUS_PROGRESS {"schema":1}', 'fetch failed for https://cdn.example/file?token=SECRET'], 1);
+    expect(shown).toContain('[link]'); expect(shown).not.toMatch(/SECRET|cdn\.example|NEXUS_PROGRESS/);
   });
 });
 

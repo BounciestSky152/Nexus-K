@@ -20,7 +20,10 @@ describe('install queue details', () => {
   it('says where waiting installs are in line and how finished ones went', () => {
     expect(queueLine({ ...base, status: 'queued', progress: null }, 1)).toBe('Up next · starts when the current install finishes');
     expect(queueLine({ ...base, status: 'queued', progress: null }, 3)).toBe('#3 in line');
-    expect(queueLine({ ...base, status: 'failed', error: 'Out of space', exitCode: 2 }, 0)).toBe('Out of space (exit code 2)');
+    expect(queueLine({ ...base, status: 'failed', error: 'Out of space', exitCode: 2 }, 0)).toBe('Out of space');
+    expect(queueLine({ ...base, status: 'queued', progress: 37.6 }, 1)).toBe('Up next · 37% already downloaded');
+    expect(queueLine({ ...base, status: 'queued', progress: 12 }, 2)).toBe('#2 in line · 12% already downloaded');
+    expect(queueLine({ ...base, status: 'paused', progress: 37 }, 0)).toBe('Paused · 37% already downloaded · resume to pick up where it left off');
     expect(queueLine({ ...base, status: 'complete', finishedAt: '2026-12-29T22:30:00Z', totalBytes: 20 * 1024 * MiB, averageBytesPerSecond: 7 * MiB }, 0, Date.parse('2026-12-29T22:31:00Z')))
       .toMatch(/^Finished .+ · took 2 h 30 min · 20\.0 GiB · average 7\.0 MiB\/s$/);
     expect([queueBadge({ ...base, status: 'queued', progress: null }), queueBadge({ ...base, status: 'complete' }), queueBadge(base)]).toEqual(['Queued', 'Done', '42%']);

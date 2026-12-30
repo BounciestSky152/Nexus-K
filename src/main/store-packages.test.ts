@@ -33,6 +33,28 @@ describe('Store package downloads', () => {
   });
 });
 
+import { freeProduct } from './store-packages.js';
+const sku = (prices: number[], trial = false) => ({ Sku: { Properties: { IsTrial: trial } }, Availabilities: prices.map(ListPrice => ({ Actions: ['Details', 'Purchase'], OrderManagementData: { Price: { ListPrice } } })) });
+describe('free games', () => {
+  it('counts a game as free only when every way to buy it costs nothing', () => {
+    expect(freeProduct([sku([0, 0])])).toBe(true);
+    // A free trial doesn't make a paid game free, and a sale price of 0 next to a real price doesn't either.
+    expect(freeProduct([sku([9.99]), sku([0], true)])).toBe(false);
+    expect(freeProduct([sku([4.99, 0])])).toBe(false);
+    expect(freeProduct([])).toBe(false);
+    expect(freeProduct([{ Availabilities: [{ Actions: ['Details'] }] }] as never)).toBe(false);
+  });
+});
+describe('UWP package choice', () => {
+  const file = (identifier: string, fileName: string) => ({ updateId: identifier, revision: '1', identifier, fileName, identityName: 'Contoso.Game' });
+  it('prefers a package that opens, then a PC processor, then the newest version', () => {
+    const files = [file('Contoso.Game_2.0.0.0_x64__8wekyb3d8bbwe', 'new.eappx'), file('Contoso.Game_1.5.0.0_arm__8wekyb3d8bbwe', 'arm.appx'),
+      file('Contoso.Game_1.0.0.0_x86__8wekyb3d8bbwe', 'old.appx'), file('Contoso.Game_1.1.0.0_x86__8wekyb3d8bbwe', 'newer.appx')];
+    expect(pickGamePackage(files, 'Contoso.Game_8wekyb3d8bbwe')?.fileName).toBe('newer.appx');
+    expect(pickGamePackage(files.slice(0, 2), 'Contoso.Game_8wekyb3d8bbwe')?.fileName).toBe('arm.appx');
+  });
+});
+
 import { ownsGame } from './store-packages.js';
 describe('UWP ownership', () => {
   const keys = new Map([

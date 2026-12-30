@@ -2,7 +2,8 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { DownloadTask, GameOperation } from '../shared/types.js';
 
-type Job = { id: string; run: () => Promise<void>; failed: (error: unknown) => Promise<void> };
+/** A run that resolves with a number goes back in line at that place: a download stopped to let another go first. */
+type Job = { id: string; run: () => Promise<number | void>; failed: (error: unknown) => Promise<void> };
 
 /** A paused live process retains its slot. Only process cleanup releases it. */
 export class InstallQueue {
@@ -13,6 +14,10 @@ export class InstallQueue {
   private waiters = new Map<string, (() => void)[]>();
   constructor(private readonly idle: () => void = () => {}) {}
   get size(): number { return this.jobs.length + Number(Boolean(this.active)); }
+  /** The job running now. */
+  get activeId(): string | undefined { return this.active; }
+  /** Waiting jobs, next first. */
+  get waiting(): string[] { return this.jobs.map(job => job.id); }
   has(id: string): boolean { return this.active === id || this.jobs.some(job => job.id === id); }
   hold(): () => void {
     this.holds++; let released = false;
@@ -32,11 +37,19 @@ export class InstallQueue {
     });
   }
   private notify(id: string): void { this.waiters.get(id)?.forEach(resolve => resolve()); this.waiters.delete(id); }
-  enqueue(job: Job): void {
+  enqueue(job: Job, index = this.jobs.length): void {
     if (this.stopped) throw Error('The launcher is closing.');
     if (this.has(job.id)) throw Error('Installation is already queued.');
-    this.jobs.push(job);
+    this.jobs.splice(Math.max(0, Math.min(index, this.jobs.length)), 0, job);
     void this.pump();
+  }
+  /** Moves a waiting job to another place in line. */
+  move(id: string, index: number): boolean {
+    const from = this.jobs.findIndex(job => job.id === id);
+    if (from < 0) return false;
+    const [job] = this.jobs.splice(from, 1);
+    this.jobs.splice(Math.max(0, Math.min(index, this.jobs.length)), 0, job);
+    return true;
   }
   cancel(id: string): boolean {
     const index = this.jobs.findIndex(job => job.id === id);
@@ -51,11 +64,18 @@ export class InstallQueue {
     const job = this.jobs.shift();
     if (!job) return;
     this.active = job.id;
-    try { await job.run(); }
+    let again: number | void = undefined;
+    try { again = await job.run(); }
     catch (error) {
       try { await job.failed(error); }
       catch { this.stopped = true; console.error('Could not persist installation failure; queue stopped.'); }
-    } finally { this.active = undefined; this.notify(job.id); if (!this.jobs.length) this.idle(); void this.pump(); }
+    } finally {
+      this.active = undefined;
+      if (typeof again === 'number' && !this.stopped) this.jobs.splice(Math.max(0, Math.min(again, this.jobs.length)), 0, job);
+      else this.notify(job.id);
+      if (!this.jobs.length) this.idle();
+      void this.pump();
+    }
   }
 }
 

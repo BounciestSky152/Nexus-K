@@ -3,7 +3,7 @@
 // any account, backend or installed games. Store pages keep using the live
 // Microsoft Store catalog, and library covers are fetched from the Store by
 // the real Product IDs below. No real credentials, tokens or account data.
-import type { AccountLibraryPage, AppSnapshot, Game, GameLaunchOptions } from './types.js';
+import type { AccountLibraryPage, AppSnapshot, Game, GameLaunchOptions, UnfinishedInstall } from './types.js';
 
 export interface DemoArtwork { coverUrl?: string; heroUrl?: string }
 export interface DemoVersions {
@@ -29,7 +29,15 @@ export const demoDownloads: AppSnapshot['downloads'] = [
     stage: 'downloading', bytesPerSecond: 90_596_966, peakBytesPerSecond: 112_197_632, averageBytesPerSecond: 83_886_080, diskFreeBytes: 412_316_860_416, streams: 8,
     speedHistory: Array.from({ length: 90 }, (_, index) => Math.round((80 + 14 * Math.sin(index / 6) + 6 * Math.sin(index / 1.7)) * 1_048_576)) },
   { id: 'demo-download-2', kind: 'install', title: 'Sea of Thieves', productId: '9P2N57MC619K', destination: '/home/demo/Games/Xodus Nexus', status: 'queued', progress: null, phase: 'Queued', log: [], startedAt: new Date().toISOString() },
+  { id: 'demo-download-4', kind: 'install', title: 'Hi-Fi RUSH', productId: '9NFTC552K3GJ', destination: '/home/demo/Games/Xodus Nexus/Hi-Fi RUSH', status: 'queued', progress: null, phase: 'Waiting in install queue', log: [], startedAt: new Date().toISOString() },
+  { id: 'demo-download-5', kind: 'install', title: 'Starfield', productId: '9NCJSXWZTP88', destination: '/home/demo/Games/Xodus Nexus/Starfield', status: 'paused', canPause: true, progress: 37, downloadedBytes: 47_244_640_256, totalBytes: 127_775_277_056, phase: 'Paused', log: [], startedAt: new Date(Date.now() - 86_400_000).toISOString() },
+  { id: 'demo-download-6', kind: 'install', title: 'Pentiment', productId: '9NX6K9HN4F4K', destination: '/home/demo/Games/Xodus Nexus/Pentiment', status: 'failed', progress: 12, phase: 'The download stopped before it finished', log: [], exitCode: 1, error: 'The install drive is full. Free up some space, then Retry to pick up where it left off.', startedAt: new Date(Date.now() - 7_200_000).toISOString(), finishedAt: new Date(Date.now() - 7_000_000).toISOString() },
   { id: 'demo-download-3', kind: 'install', title: 'Grounded', productId: '9PJTHRNVH62H', destination: '/home/demo/Games/Xodus Nexus', status: 'complete', progress: 100, phase: 'Complete', log: [], startedAt: new Date(Date.now() - 9_000_000).toISOString(), totalBytes: 21_474_836_480, averageBytesPerSecond: 7_340_032, finishedAt: new Date().toISOString() },
+];
+
+/** A folder with a download that never finished, for the Install Queue's Finish installing list. */
+export const demoUnfinished: Omit<UnfinishedInstall, 'coverUrl'>[] = [
+  { path: '/home/demo/Games/Xodus Nexus/Ara History Untold', title: 'Ara History Untold', productId: '9PDDRVKPF6KG', modifiedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() },
 ];
 
 // Explicit sample entitlements, never inferred from or fetched for a real user.
@@ -72,6 +80,8 @@ export function demoSnapshot(versions: DemoVersions = { launcher: '0.0.0', backe
       subscription: { status: 'active', productIds: ['CFQ7TTC0KGQ8'], checkedAt: new Date().toISOString() },
       lastResult: 'success', note: 'Demo mode: sample data only. Store pages show the live Microsoft Store catalog.' },
     launcherUpdate: { currentVersion: versions.launcher, checking: false, checkedAt: new Date().toISOString() },
+    activeDownload: 'demo-download-1',
+    downloadOrder: ['demo-download-2', 'demo-download-4'],
   };
 }
 

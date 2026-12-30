@@ -39,8 +39,10 @@ export function queueBadge(task: DownloadTask): string {
 }
 /** The line under a waiting or finished entry: its place in line, or how the install went. */
 export function queueLine(task: DownloadTask, position: number, now = Date.now()): string {
-  if (task.status === 'queued') return position <= 1 ? 'Up next · starts when the current install finishes' : `#${position} in line`;
-  if (task.status === 'failed') return `${task.error ?? task.phase}${task.exitCode !== undefined ? ` (exit code ${task.exitCode})` : ''}`;
+  const saved = task.progress ? `${Math.floor(task.progress)}% already downloaded` : '';
+  if (task.status === 'queued') return position <= 1 ? `Up next · ${saved || 'starts when the current install finishes'}` : [`#${position} in line`, saved].filter(Boolean).join(' · ');
+  if (task.status === 'paused') return ['Paused', saved, 'resume to pick up where it left off'].filter(Boolean).join(' · ');
+  if (task.status === 'failed') return task.error ?? task.phase;
   if (task.status !== 'complete') return task.phase;
   const start = Date.parse(task.startedAt), end = task.finishedAt ? Date.parse(task.finishedAt) : Number.NaN;
   const parts = [Number.isFinite(end) ? `Finished ${clockTime(end, now)}` : 'Finished'];
@@ -79,8 +81,8 @@ export function SpeedGraph({ samples }: { samples: number[] }) {
 }
 
 /** The install that's running (or paused) now, in full detail. */
-export function DownloadHero({ task, settings, actions, log, now = Date.now() }: {
-  task: DownloadTask; settings: Pick<Settings, 'parallelDownloads' | 'downloadLimitMiB'>; actions: ReactNode; log?: ReactNode; now?: number;
+export function DownloadHero({ task, settings, actions, now = Date.now() }: {
+  task: DownloadTask; settings: Pick<Settings, 'parallelDownloads' | 'downloadLimitMiB'>; actions: ReactNode; now?: number;
 }) {
   const paused = task.status === 'paused';
   const percent = task.progress === null ? undefined : Math.floor(task.progress);
@@ -89,13 +91,14 @@ export function DownloadHero({ task, settings, actions, log, now = Date.now() }:
   const started = Date.parse(task.startedAt);
   const left = task.totalBytes !== undefined && task.downloadedBytes !== undefined ? Math.max(0, task.totalBytes - task.downloadedBytes) : undefined;
   const after = task.diskFreeBytes !== undefined && left !== undefined ? task.diskFreeBytes - left : undefined;
-  const kind = task.kind === 'update' ? 'Update' : task.kind === 'content' ? 'Add-on' : 'Install';
+  const kind = task.uwp ? 'UWP game' : task.kind === 'update' ? 'Update' : task.kind === 'content' ? 'Add-on' : 'Install';
+  const streams = task.streams ?? settings.parallelDownloads;
   const speedNote = speedSummary(task.averageBytesPerSecond, task.peakBytesPerSecond);
   return <article className={`download-hero ${task.status}`}>
     <div className="download-hero-art">{task.coverUrl ? <img src={task.coverUrl} alt={`${task.title} artwork`} /> : <Download />}</div>
     <div className="download-hero-body">
       <header className="download-hero-head">
-        <div className="download-hero-title"><span className="overline">{paused ? 'Paused' : 'Installing now'}</span><h2 title={task.title}>{task.title}</h2><small>{kind} · {task.productId}</small></div>
+        <div className="download-hero-title"><span className="overline">{paused ? 'Paused' : task.finishing ? 'Finishing install' : 'Installing now'}</span><h2 title={task.title}>{task.title}</h2><small>{kind} · {task.productId}</small></div>
         <strong className="download-hero-percent">{percent === undefined ? null : <>{percent}<small>%</small></>}</strong>
       </header>
       <div className={`progress-track download-hero-bar ${percent === undefined && !paused ? 'indeterminate' : ''}`}><i style={percent !== undefined ? { width: `${task.progress}%` } : undefined} /></div>
@@ -109,11 +112,10 @@ export function DownloadHero({ task, settings, actions, log, now = Date.now() }:
         <Stat icon={<Clock3 />} label="Running for" value={Number.isFinite(started) ? formatDuration((now - started) / 1000) : '—'} note={Number.isFinite(started) ? `Started ${clockTime(started, now)}` : ''} />
         <Stat icon={<HardDrive />} label="Install drive" value={task.diskFreeBytes !== undefined ? `${formatBytes(task.diskFreeBytes)} free` : 'Checking…'} warn={after !== undefined && after < 0}
           note={after === undefined ? 'Free space appears while downloading' : after < 0 ? `Needs ${formatBytes(-after)} more space to finish` : `${formatBytes(after)} left after this install`} />
-        <Stat icon={<Network />} label="Connections" value={`${task.streams ?? settings.parallelDownloads} parallel streams`} note={settings.downloadLimitMiB ? `Limited to ${settings.downloadLimitMiB} MiB/s` : 'No speed limit'} />
+        <Stat icon={<Network />} label="Connections" value={`${streams} parallel stream${streams === 1 ? '' : 's'}`} note={settings.downloadLimitMiB ? `Limited to ${settings.downloadLimitMiB} MiB/s` : 'No speed limit'} />
       </div>
       <SpeedGraph samples={task.speedHistory ?? []} />
       <footer className="download-hero-foot"><span className="download-hero-path" title={task.destination}><FolderOpen />{task.destination}</span>{actions}</footer>
-      {log}
     </div>
   </article>;
 }

@@ -115,6 +115,24 @@ describe('Microsoft Store catalog parsing', () => {
     expect(products[0]).toMatchObject({ installability: 'unsupported', packageFormat: 'EAPPX' });
     expect(products[0].installProductId).toBeUndefined();
   });
+
+  it('tells older UWP games Experimental UWP Mode can install apart from encrypted and console-only ones', () => {
+    const product = (id: string, format: string, platform = 'Windows.Universal', wu = true) => ({ ProductId: id, ProductType: 'Game',
+      DisplaySkuAvailabilities: [{ Sku: { Properties: { ...wu ? { FulfillmentData: { WuCategoryId: '12345678-1234-1234-1234-1234567890ab' } } : {},
+        Packages: [{ PackageFormat: format, PlatformDependencies: [{ PlatformName: platform }] }] } } }] });
+    const parse = (...items: ReturnType<typeof product>[]) => parseCatalogProducts({ productsList: items.map(item => ({ productId: item.ProductId.toLowerCase(), title: item.ProductId, isGame: true })) }, { Products: items });
+    const [plain, windows8, encrypted, untracked, xbox] = parse(product('9PLAIN', 'MsixBundle'), product('9WIN8', 'Appx', 'Windows.Windows8x'),
+      product('9ENC', 'EAppxBundle', 'Windows.Desktop'), product('9NOWU', 'AppxBundle', 'Windows.Desktop', false), product('9XBOX', 'XVC', 'Windows.Xbox'));
+    expect(plain).toMatchObject({ installability: 'unsupported', uwpPackage: 'plain', packageFormat: 'UWP' });
+    expect(plain.supportNote).toContain('Experimental UWP Mode');
+    expect(windows8).toMatchObject({ uwpPackage: 'plain' });
+    expect(encrypted).toMatchObject({ installability: 'unsupported', uwpPackage: 'encrypted' });
+    expect(encrypted.supportNote).toContain('encrypted');
+    // Without a Windows Update listing there's nothing to download it from.
+    expect(untracked.uwpPackage).toBeUndefined();
+    expect(xbox).toMatchObject({ installability: 'unsupported', packageFormat: 'Xbox' });
+    expect(xbox.supportNote).toContain('Xbox consoles');
+  });
 });
 
 describe('CatalogService', () => {

@@ -9,6 +9,24 @@ function deferred() { let resolve!: () => void; const promise = new Promise<void
 const directories: string[] = [];
 afterEach(async () => { for (const directory of directories.splice(0)) await fs.rm(directory, { recursive: true, force: true }); });
 
+describe('reordering', () => {
+  it('moves waiting installs, puts one first, and lets a stopped one go back in line', async () => {
+    const queue = new InstallQueue(), first = deferred(), order: string[] = [], failed = vi.fn();
+    let stops = 1;
+    queue.enqueue({ id: 'a', run: async () => { order.push('a'); await first.promise; if (stops-- > 0) return 1; }, failed });
+    for (const id of ['b', 'c']) queue.enqueue({ id, run: async () => { order.push(id); }, failed });
+    expect(queue.activeId).toBe('a'); expect(queue.waiting).toEqual(['b', 'c']);
+    expect(queue.move('c', 0)).toBe(true); expect(queue.waiting).toEqual(['c', 'b']);
+    expect(queue.move('a', 0)).toBe(false); expect(queue.move('missing', 0)).toBe(false);
+    queue.enqueue({ id: 'd', run: async () => { order.push('d'); }, failed }, 0);
+    expect(queue.waiting).toEqual(['d', 'c', 'b']);
+    // 'a' is stopped with its progress kept and goes back in behind the next one.
+    first.resolve();
+    await vi.waitFor(() => expect(order).toEqual(['a', 'd', 'a', 'c', 'b']));
+    expect(queue.has('a')).toBe(false); expect(failed).not.toHaveBeenCalled();
+  });
+});
+
 describe('FIFO installations', () => {
   it('holds the next job until cancellation cleanup releases its hold, after full settlement', async () => {
     const queue = new InstallQueue(), process = deferred(), cleanup = deferred(), next = vi.fn(), failed = vi.fn();

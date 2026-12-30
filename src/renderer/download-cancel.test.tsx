@@ -6,15 +6,20 @@ const task: DownloadTask = { id: 'sample', kind: 'install', title: '<Game>', pro
 const render = (patch = {}, options = { deleteFilesAllowed: true }) => renderToStaticMarkup(<DownloadCancelDialog task={{ ...task, ...patch }} options={options} loading={false} busy={false} close={() => {}} choose={() => {}} />);
 it('offers both choices, defaults to keep and requires explicit confirmation before permanent deletion', () => {
   const html = render(); expect(html).toContain('Cancel &lt;Game&gt;?'); expect(html).toContain('Cancel and keep files'); expect(html).toContain('Cancel and delete files');
-  expect(html).toMatch(/data-gamepad-initial/); expect(html).toContain('This cannot be undone');
+  expect(html).toMatch(/data-gamepad-initial/); expect(html).toContain('be undone');
   expect(html).toMatch(/<button class="secondary danger" disabled/); expect(html).toContain('data-gamepad-cancel'); expect(html).toContain('aria-modal="true"');
 });
 it.each(['update','content',undefined])('never enables deletion for %s even if options are forged', kind => {
-  const html = render({ kind }); expect(html).not.toContain('type="checkbox"'); expect(html).toContain('protect the installed game'); expect(html).toMatch(/<button class="secondary danger" disabled/);
+  const html = render({ kind }); expect(html).not.toContain('type="checkbox"'); expect(html).toContain('so its files stay'); expect(html).toMatch(/<button class="secondary danger" disabled/);
 });
 it('keeps untracked folders and parent games safe and displays cleanup failures honestly', () => {
   const html = render({}, { deleteFilesAllowed: false }); expect(html).not.toContain('type="checkbox"'); expect(html).toMatch(/<button class="secondary danger" disabled/);
   expect(render({ gameId: 'existing' })).not.toContain('type="checkbox"');
   const failed = renderToStaticMarkup(<DownloadCancelDialog task={task} options={{deleteFilesAllowed:true}} loading={false} busy={false} error="Files were not deleted." close={() => {}} choose={() => {}} />);
   expect(failed).toContain('role="alert"'); expect(failed).toContain('Files were not deleted.');
+});
+it('only takes a download out of the queue when nothing has been downloaded yet', () => {
+  const html = render({ status: 'queued' }, { deleteFilesAllowed: false, nothingToDelete: true, reason: 'Nothing has been downloaded for this game yet.' } as never);
+  expect(html).toContain('Cancel download'); expect(html).not.toContain('Cancel and delete files'); expect(html).not.toContain('type="checkbox"');
+  expect(html).toContain('Nothing has been downloaded for this game yet.');
 });

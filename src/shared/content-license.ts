@@ -20,16 +20,17 @@ export function contentLicenseFailure(log: string[]): string | undefined {
     if (record) last = record.stage === 'content-parsed' ? undefined : record;
   }
   if (!last) return;
+  const owned = 'Check that you own this edition, that your Game Pass is active, and that your Store region is right.';
   if (last.stage === 'content-http') {
-    if (last.status === 401) return 'Microsoft rejected content licensing sign-in (HTTP 401). Sign in again in Settings.';
-    if (last.status === 403) return 'Microsoft denied this content-license request (HTTP 403). Check the account, purchased edition and Store region.';
-    if (last.status === 429) return 'Microsoft content licensing is rate-limiting requests (HTTP 429). Wait before trying again.';
-    if (last.status && last.status >= 500) return `Microsoft content licensing returned a server error (HTTP ${last.status}). Try again later.`;
-    return 'Microsoft content licensing returned an unexpected HTTP status. Share the backend diagnostic log.';
+    if (last.status === 401) return 'Your Microsoft sign-in has expired. Sign in again in Settings, then Retry.';
+    if (last.status === 403) return `Microsoft won't give this account a licence for this download (HTTP 403). ${owned}`;
+    if (last.status === 429) return 'Microsoft\'s licence service is busy and asked Nexus K to slow down. Wait a few minutes, then Retry.';
+    if (last.status && last.status >= 500) return `Microsoft's licence service is having problems (HTTP ${last.status}). Try again later.`;
+    return 'Microsoft\'s licence service sent an answer Nexus K didn\'t expect. Try again later.';
   }
-  if (last.stage === 'content-timeout') return 'Microsoft content licensing timed out. Check your connection and try again.';
-  if (last.stage === 'content-request' || last.stage === 'content-read') return 'The Microsoft content-license request could not be completed. Check your connection and try again.';
-  if (last.stage === 'content-not-entitled') return 'Microsoft did not grant a license for this account and package. Check the purchased edition, subscription and Store region.';
-  if (last.stage === 'content-size') return 'The content-license response exceeded the safety limit. Share the backend diagnostic log.';
-  return 'Microsoft returned an invalid or unsupported content-license response. Share the backend diagnostic log.';
+  if (last.stage === 'content-timeout') return 'Microsoft\'s licence service didn\'t answer in time. Check your connection, then Retry.';
+  if (last.stage === 'content-request' || last.stage === 'content-read') return 'Nexus K couldn\'t reach Microsoft\'s licence service. Check your connection, then Retry.';
+  if (last.stage === 'content-not-entitled') return `This account doesn't have a licence for this download. ${owned}`;
+  if (last.stage === 'content-size') return 'Microsoft\'s licence service sent back far more than a licence, so Nexus K stopped. Try again later.';
+  return 'Microsoft\'s licence service sent back a licence Nexus K couldn\'t read. Try again later.';
 }

@@ -40,7 +40,8 @@ vi.mock('./backend.js', () => ({ LINUX_RUN_PATCH: 'test-patch', BackendManager: 
   get current() { return h.backend; } async refresh() {} async checkUpdate() {} async externalDownloadRunning() { return false; }
   setExternalRoot() {} } }));
 vi.mock('./runtime.js', () => ({ RuntimeManager: class { get current() { return h.runtime; } async refresh() {} async checkNexus() {} setRoot() {} setChannel() {} backendVersion = () => undefined; } }));
-vi.mock('./catalog.js', () => ({ CatalogService: class { async artwork() { return new Map(); } posters = h.posters; } }));
+// Store art for installs comes from artwork(): the box art as the cover.
+vi.mock('./catalog.js', () => ({ CatalogService: class { async artwork(ids: string[]) { return new Map([...await h.posters(ids)].map(([id, coverUrl]) => [id, { coverUrl }])); } posters = h.posters; } }));
 vi.mock('./account-profile.js', () => ({ AccountProfile: class { async select() {} cancel() {} } }));
 vi.mock('./launcher-update.js', () => ({ LauncherUpdater: class { state = {}; async initialize() {} async check() {} cancel() {} setChannel() {} } }));
 vi.mock('./launcher-fonts.js', () => ({ adoptLauncherFonts: () => undefined, externalFontEnvironment: (env: unknown) => env }));
@@ -240,7 +241,7 @@ it('offers cleanup only for a new folder and waits for process exit before delet
   } finally { h.holdCancellation = false; h.downloads[0].finish(130); }
   await pending;
   await expect(fs.access(task.destination)).rejects.toThrow();
-  expect(snapshot().downloads.find((task: any) => task.id === id)).toMatchObject({ status: 'cancelled', phase: 'Cancelled; downloaded files were deleted.' });
+  expect(snapshot().downloads.find((task: any) => task.id === id)).toMatchObject({ status: 'cancelled', phase: 'Cancelled, and its downloaded files were deleted' });
   h.downloads.splice(0);
 });
 
@@ -252,12 +253,12 @@ it('keeps new partials by default and refuses deletion of an existing folder or 
   const existing = path.join(h.root, 'pre-existing-folder'); await fs.mkdir(existing); await fs.writeFile(path.join(existing, 'original'), 'existing files');
   const next = await install('V', existing); await vi.waitFor(() => expect(h.downloads).toHaveLength(1));
   expect((await ipc('download-cancel-options', next)).deleteFilesAllowed).toBe(false);
-  const signals = h.signals.length; await expect(ipc('cancel-download', next, 'delete-files')).rejects.toThrow('Existing or untracked');
+  const signals = h.signals.length; await expect(ipc('cancel-download', next, 'delete-files')).rejects.toThrow('was there before Nexus K downloaded into it');
   expect(h.signals.length).toBe(signals); expect(await fs.readFile(path.join(existing, 'original'), 'utf8')).toBe('existing files');
   await ipc('cancel-download', next, 'keep'); h.downloads.splice(0);
   const update = await ipc('update-installed-game', 'sample'); await vi.waitFor(() => expect(h.downloads).toHaveLength(1));
   expect((await ipc('download-cancel-options', update)).deleteFilesAllowed).toBe(false);
-  await expect(ipc('cancel-download', update, 'delete-files')).rejects.toThrow('Updates and DLC');
+  await expect(ipc('cancel-download', update, 'delete-files')).rejects.toThrow('in your library, so its files stay');
   expect(await fs.readFile(path.join(h.root, 'installed-game/Game.exe'), 'utf8')).toBe('MZ fixture');
   await ipc('cancel-download', update, 'keep'); h.downloads.splice(0);
   await expect(ipc('cancel-download', update, 'invalid')).rejects.toThrow('Invalid cancellation');

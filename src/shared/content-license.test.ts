@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 import { contentLicenseDiagnostic, contentLicenseFailure, contentLicenseStages } from './content-license.js';
 const line = (stage: string, status = 200) => `NEXUS_CONTENT_LICENSE_DIAGNOSTIC_V1 ${stage} ${status}`;
 it('distinguishes actual status, transport, denial and response failures without guessing ownership', () => {
-  for (const [status, message] of [[401, 'Sign in again'], [403, 'purchased edition'], [429, 'rate-limiting'], [503, 'server error']] as const) {
+  for (const [status, message] of [[401, 'Sign in again'], [403, 'own this edition'], [429, 'slow down'], [503, 'having problems']] as const) {
     expect(contentLicenseFailure([line('content-http', status)])).toContain(message);
   }
-  expect(contentLicenseFailure([line('content-timeout', 0)])).toContain('timed out');
-  expect(contentLicenseFailure([line('content-not-entitled')])).toContain('did not grant');
-  expect(contentLicenseFailure([line('content-schema')])).toContain('unsupported');
+  expect(contentLicenseFailure([line('content-timeout', 0)])).toContain('answer in time');
+  expect(contentLicenseFailure([line('content-not-entitled')])).toContain('have a licence');
+  expect(contentLicenseFailure([line('content-schema')])).toContain('couldn\'t read');
   expect(contentLicenseFailure([line('content-empty-keys')])).not.toContain('not own');
 });
 it('accepts only complete allowlisted metadata and never provider text or credentials', () => {
@@ -23,5 +23,5 @@ it('accepts only complete allowlisted metadata and never provider text or creden
 it('clears earlier failure metadata on a parsed response and bounds old log inspection', () => {
   expect(contentLicenseFailure([line('content-http', 503), line('content-parsed'), 'later extraction failure'])).toBeUndefined();
   expect(contentLicenseFailure([line('content-http', 503), ...Array(256).fill('other')])).toBeUndefined();
-  expect(contentLicenseFailure([line('content-parsed'), line('content-license-blob', 0)])).toContain('unsupported');
+  expect(contentLicenseFailure([line('content-parsed'), line('content-license-blob', 0)])).toContain('couldn\'t read');
 });

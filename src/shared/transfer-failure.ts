@@ -21,21 +21,23 @@ export function transferFailure(log: string[]): string | undefined {
     if (next && next.stage !== 'transfer-cancelled') record = next;
   }
   if (!record) return;
-  const resume = 'Partial files are kept. Use Retry installation to refresh the package link and resume.';
+  const resume = 'What\'s downloaded is kept, so Retry picks up where it left off.';
+  const code = record.status ? ` (HTTP ${record.status})` : '';
   switch (record.stage) {
     case 'metadata-http': case 'transfer-http':
-      if (record.status === 401 || record.status === 403) return `The package download link was rejected (HTTP ${record.status}). ${resume}`;
-      if (record.status === 429) return `The download server is rate-limiting requests (HTTP 429). Wait before retrying. ${resume}`;
-      return `The download server returned an unexpected HTTP response${record.status ? ` (HTTP ${record.status})` : ''}. ${resume}`;
-    case 'metadata-headers-timeout': case 'transfer-headers-timeout': return `The download server did not respond in time after repeated attempts. ${resume}`;
-    case 'transfer-idle-timeout': return `The download stopped receiving data after repeated attempts. ${resume}`;
-    case 'metadata-request': case 'transfer-request': case 'transfer-read': case 'transfer-eof': return `The download connection failed or ended before all data arrived. ${resume}`;
-    case 'metadata-encoding': case 'transfer-range': case 'transfer-encoding': case 'transfer-size': return `The server returned an invalid package byte range or encoding. Unsafe data was not accepted. ${resume}`;
-    case 'metadata-invalid': return `The package metadata could not be read or is invalid. ${resume}`;
-    case 'transfer-io': return `The download could not read or write its files or checkpoints. Check free space and folder permissions. ${resume}`;
+      if (record.status === 401 || record.status === 403) return `Microsoft's download server turned the download link down${code}. This usually clears up on its own: Retry gets a fresh link. ${resume}`;
+      if (record.status === 429) return `Microsoft's download server is busy and asked Nexus K to slow down${code}. Wait a few minutes, then Retry. ${resume}`;
+      if (record.status && record.status >= 500) return `Microsoft's download server is having problems${code}. Try again later. ${resume}`;
+      return `Microsoft's download server sent an answer Nexus K didn't expect${code}. ${resume}`;
+    case 'metadata-headers-timeout': case 'transfer-headers-timeout': return `Microsoft's download server stopped answering. Check your connection, then Retry. ${resume}`;
+    case 'transfer-idle-timeout': return `The download stalled: no data arrived for a while. Check your connection, then Retry. ${resume}`;
+    case 'metadata-request': case 'transfer-request': case 'transfer-read': case 'transfer-eof': return `The connection dropped before the download finished. Check your connection, then Retry. ${resume}`;
+    case 'metadata-encoding': case 'transfer-range': case 'transfer-encoding': case 'transfer-size': return `Part of the download arrived damaged, so Nexus K threw it away rather than install it. ${resume}`;
+    case 'metadata-invalid': return `The game's package details came back unreadable. Retry in a few minutes. ${resume}`;
+    case 'transfer-io': return `Nexus K couldn't write the game's files. Check there's free space on the install drive and that you can write to the folder. ${resume}`;
     case 'transfer-storage-full': return `The install drive is full. Free up some space. ${resume}`;
     case 'transfer-quota': return `Your disk quota on the install drive is used up. Free up some space or raise the quota. ${resume}`;
-    case 'transfer-read-only': return `The install drive is read-only. Choose another library folder or make the drive writable. ${resume}`;
-    case 'transfer-denied': return `Nexus K is not allowed to write to the install folder. Check the folder's permissions. ${resume}`;
+    case 'transfer-read-only': return `The install drive is read-only. Choose another install folder in Settings, or make the drive writable. ${resume}`;
+    case 'transfer-denied': return `Nexus K isn't allowed to write to the install folder. Check the folder's permissions. ${resume}`;
   }
 }

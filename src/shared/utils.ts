@@ -72,19 +72,41 @@ export function progressBytesFromLine(line: string): { current: number; total: n
   return Number.isFinite(current) && Number.isFinite(total) && total > 0 ? { current, total } : null;
 }
 
+/** Problems named in the backend's own words, checked against its last lines, newest first. */
+const knownFailures: [RegExp, string][] = [
+  [/no space left|ENOSPC|disk (is )?full|not enough (free |disk )?space|insufficient (disk )?space/i, 'The install drive is full. Free up some space, then Retry to pick up where it left off.'],
+  [/read-only file system|EROFS/i, 'The install drive is read-only. Choose another install folder in Settings, or make the drive writable.'],
+  [/permission denied|EACCES|EPERM|access is denied/i, 'Nexus K isn\'t allowed to write to the install folder. Check its permissions, then Retry.'],
+  [/(folder|destination|directory) is (locked|in use)|already (locked|in use)|could not (acquire|take) (the )?lock|another (process|download) is (writing|using)/i, 'Another download is already writing to this game\'s folder. Wait for it to finish, then Retry.'],
+  [/token (has )?expired|refresh token|invalid_grant|sign in again|not signed in|login required|re-?authenticat/i, 'Your Microsoft sign-in has expired. Sign in again in Settings, then Retry.'],
+  [/not entitled|no (valid )?licen[cs]e|do(es)? not own|not owned|purchase required|entitlement (check )?failed/i, 'This account doesn\'t have a licence for this game. Check that you own this edition, that your Game Pass is active, and that your Store region is right.'],
+  [/not available in (your|this) (market|region|country)|market (is )?not (available|supported)/i, 'This game isn\'t sold in your Store region. Change the region in Settings, or check the game\'s Store page.'],
+  [/no (supported |downloadable )?(windows\.desktop |pc |msixvc )?package|package not found|product not found/i, 'Microsoft didn\'t offer a PC package of this game that Xodus can install. It may not be sold in your Store region.'],
+  [/getaddrinfo|ENOTFOUND|EAI_AGAIN|network is unreachable|connection (refused|reset)|ECONNRESET|ECONNREFUSED|dns error|timed out/i, 'Nexus K couldn\'t reach Microsoft\'s servers. Check your internet connection, then Retry to pick up where it left off.'],
+];
+
+/** What went wrong with a download, in plain words: the backend's own diagnostics first, then what its last lines
+ *  name, then how it ended. Raw output only follows a plain sentence, never replaces it. */
 export function downloadFailure(log: string[], exitCode: number): string {
   const transfer = transferFailure(log);
-  if (transfer) return `Xodus exited with code ${exitCode}: ${transfer}`;
+  if (transfer) return transfer;
   const licensing = contentLicenseFailure(log);
-  if (licensing) return `Xodus exited with code ${exitCode}: ${licensing}`;
-  const detail = [...log].reverse().find((line) =>
+  if (licensing) return licensing;
+  const lines = [...log].slice(-60).reverse().filter((line) =>
     line.trim().length > 0
+    && !/^NEXUS_[A-Z0-9_]+ /.test(line)
     && !/^\d+% ·/.test(line)
     && !/^note: run with\b.*RUST_BACKTRACE=/i.test(line)
     && !/^session terminated/i.test(line)
-    && !/^script done/i.test(line),
-  );
-  return detail ? `Xodus exited with code ${exitCode}: ${detail.slice(0, 300)}` : `Xodus exited with code ${exitCode}`;
+    && !/^script done/i.test(line));
+  // Only the last few lines say why it stopped: older ones are often warnings it recovered from.
+  for (const line of lines.slice(0, 3)) for (const [pattern, message] of knownFailures) if (pattern.test(line)) return message;
+  if (exitCode === 137 || exitCode === 9) return 'Linux stopped the download, usually because the PC ran out of memory. Close some programs, then Retry to pick up where it left off.';
+  if (exitCode === 143 || exitCode === 15) return 'Something outside Nexus K stopped the download. Retry to pick up where it left off.';
+  // Web links can carry signed tokens, so they never reach the screen.
+  const detail = lines[0]?.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[link]');
+  return detail ? `The download stopped unexpectedly. Retry to pick up where it left off. Xodus reported: ${detail.slice(0, 300)}`
+    : 'The download stopped unexpectedly. Retry to pick up where it left off.';
 }
 
 export function safeProductId(value: string): string {

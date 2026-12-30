@@ -232,6 +232,8 @@ export async function inspectGameDirectory(directory: string): Promise<Game> {
   const installState = hasFinal && exeExists ? 'ready' : hasTemporary ? 'incomplete' : 'imported';
   const installMessage = installState === 'incomplete'
     ? 'A temporary Xodus container was found; the download was not completed.'
+    : installState === 'imported' && !configSource && exeExists
+      ? 'This is a UWP game. Turn on Experimental UWP Mode in its settings to play it with wine-pogue.'
     : installState === 'imported' && !hasFinal
       ? 'The .xodus-streaming.msixvc container is missing; Xodus run may not work.'
       : installState === 'imported' && !exeExists

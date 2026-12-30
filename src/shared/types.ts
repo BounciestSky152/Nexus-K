@@ -199,9 +199,34 @@ export interface DownloadTask {
   finishedAt?: string;
   exitCode?: number;
   error?: string;
+  /** Picks up a download whose files were already partly on disk. */
+  finishing?: boolean;
+  /** Installed from the Store's own UWP package with Experimental UWP Mode, unpacked by wine-pogue. */
+  uwp?: UwpPackageRef;
 }
 
-export interface DownloadCancelOptions { deleteFilesAllowed: boolean; reason?: string }
+/** The Store package a UWP install downloads, as Microsoft's delivery service lists it. */
+export interface UwpPackageRef { updateId: string; revision: string; identifier: string; fileName: string; identityName: string }
+
+/** nothingToDelete: no files have been downloaded yet, so cancelling only takes it out of the queue. */
+export interface DownloadCancelOptions { deleteFilesAllowed: boolean; reason?: string; nothingToDelete?: boolean }
+
+/** A game folder with a download that never finished, found on this PC. */
+export interface UnfinishedInstall {
+  path: string;
+  title: string;
+  productId: string;
+  /** The library game it belongs to, when it's in the library. */
+  gameId?: string;
+  /** The queue entry that left it, when there is one. */
+  downloadId?: string;
+  /** The package and Store region it was downloading, when known. */
+  selectedContentId?: string;
+  selectionMarket?: string;
+  coverUrl?: string;
+  /** When its files last changed. */
+  modifiedAt?: string;
+}
 
 export interface GameOperation {
   id: string;
@@ -293,6 +318,10 @@ export interface AppSnapshot {
   gameOperation?: GameOperation;
   gameUpdates?: Record<string, GameUpdate>;
   downloadProgressSupported?: boolean;
+  /** The install running now, if any. */
+  activeDownload?: string;
+  /** The installs waiting to run, in the order they'll start. */
+  downloadOrder?: string[];
 }
 
 export interface InstallRequest {
@@ -356,6 +385,8 @@ export interface CatalogProduct {
   installability: 'supported' | 'unsupported' | 'unknown';
   packageFormat?: string;
   supportNote: string;
+  /** The PC package is a UWP app: plain ones install with Experimental UWP Mode; encrypted ones only run on Windows. */
+  uwpPackage?: 'plain' | 'encrypted';
 }
 
 /** Public catalog data only, never an ownership/installation decision. */
@@ -486,7 +517,14 @@ export interface LauncherApi {
   getDownloadCancelOptions(id: string): Promise<DownloadCancelOptions>;
   cancelDownload(id: string, mode?: 'keep' | 'delete-files'): Promise<void>;
   pauseDownload(id: string): Promise<void>;
+  /** Continues a paused or waiting download now; the one running goes back to the front of the queue. */
   resumeDownload(id: string): Promise<void>;
+  /** Moves a waiting download up (-1) or down (1) in the queue. */
+  moveDownload(id: string, offset: number): Promise<void>;
+  /** Game folders with a download that never finished. */
+  unfinishedInstalls(): Promise<UnfinishedInstall[]>;
+  /** Finishes a library game whose download never finished. */
+  finishGameInstall(gameId: string): Promise<string>;
   removeDownload(id: string): Promise<void>;
   clearFinishedDownloads(): Promise<void>;
   importGame(path?: string): Promise<Game | null>;
@@ -536,8 +574,9 @@ export interface LauncherApi {
   setRuntimeChannel(channel: RuntimeChannel): Promise<RuntimeStatus>;
   experimentalUwpStatus(): Promise<ExperimentalUwpStatus>;
   enableExperimentalUwp(): Promise<ExperimentalUwpStatus>;
-  /** Downloads an owned unsupported (UWP) game from the Store and installs it with wine-pogue. */
-  installUwpPackage(request: { productId?: string; title?: string }): Promise<Game | null>;
+  /** Adds a UWP game to the Install Queue: its Store package is downloaded, unpacked by wine-pogue and added to the library.
+   * turnOn also turns Experimental UWP Mode on first. Returns the queue entry's ID. */
+  installUwpPackage(request: { productId?: string; title?: string; turnOn?: boolean }): Promise<string>;
   disableExperimentalUwp(removeRunner: boolean): Promise<ExperimentalUwpStatus>;
   onExperimentalUwpStatus(listener: (status: ExperimentalUwpStatus) => void): () => void;
   overlayReset(): Promise<{ cleared: number; shortcut: string }>;

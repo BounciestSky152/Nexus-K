@@ -9,7 +9,7 @@ import { TouchKeyboard } from './TouchKeyboard';
 import { layouts, padCommand, saveLayout, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
-import { ArrowDownToLine, Ban, Info, Check, ChevronRight, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow, Cloud, LayoutGrid } from 'lucide-react';
+import { ArrowDownToLine, Ban, Info, Check, ChevronDown, ChevronRight, ChevronUp, HardDriveDownload, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow, Cloud, LayoutGrid } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
 import { currentGamePassTier, gamePassTierLabels, gamePassTierRank, gamePassTiers, planIncludes, subscriptionBadge } from '../shared/subscription';
@@ -29,7 +29,7 @@ import { GameRemovalContents } from './GameRemovalContents';
 import { GameDetails } from './GameDetails';
 import { DownloadCancelDialog } from './DownloadCancelDialog';
 import { KeyringSetup } from './KeyringSetup';
-import type { DownloadCancelOptions, DownloadTask } from '../shared/types';
+import type { DownloadCancelOptions, DownloadTask, UnfinishedInstall } from '../shared/types';
 import { DownloadHero, etaSeconds, formatDuration, formatRate, queueBadge, queueLine } from './DownloadDetails';
 import { GameArt } from './GameArt';
 import { useFitColumns } from './fit-columns';
@@ -308,7 +308,6 @@ export function ExperimentalUwpSettings({ settings, refresh }: { settings: Setti
   const enabled = settings.experimentalUwp === true;
   const [status, setStatus] = useState<ExperimentalUwpStatus>();
   const [confirming, setConfirming] = useState(false);
-  const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -323,7 +322,7 @@ export function ExperimentalUwpSettings({ settings, refresh }: { settings: Setti
   }
   return <section className="settings-card compact experimental-uwp-card">
     <div className="settings-heading"><div className="settings-icon"><FlaskConical /></div><div><h2>Experimental UWP Mode</h2>
-      <p>Runs older UWP and Windows 8 games that Xodus can't start yet with <a href="https://github.com/geoffwoollams/wine-pogue" target="_blank" rel="noreferrer">wine-pogue</a>, a patched Wine. After turning it on, choose <strong>Use Experimental UWP Mode</strong> in a game's settings.</p></div>
+      <p>Installs older UWP and Windows 8 games straight from the Store and runs them with <a href="https://github.com/geoffwoollams/wine-pogue" target="_blank" rel="noreferrer">wine-pogue</a>, a patched Wine. Look for the <strong>UWP</strong> tag in the Store. For a UWP game already on your PC, choose <strong>Use Experimental UWP Mode</strong> in its settings.</p></div>
       <span className={`status-label ${enabled ? 'ready' : 'off'}`}><StatusDot tone={enabled ? 'amber' : 'red'} />{enabled ? 'On' : 'Off'}</span></div>
     {status?.installed ? <p className="muted-text">Installed: {status.version}</p> : null}
     {busy && status?.phase ? <p role="status" className="muted-text"><LoaderCircle className="spin" />{status.phase}</p> : null}
@@ -331,24 +330,32 @@ export function ExperimentalUwpSettings({ settings, refresh }: { settings: Setti
       {enabled
         ? <><button className="secondary" disabled={busy} onClick={() => void run(() => window.launcher.disableExperimentalUwp(false))}>Turn off</button>
           <button className="secondary" disabled={busy || !status?.installed} onClick={() => void run(() => window.launcher.disableExperimentalUwp(true))}><Trash2 />Turn off and remove wine-pogue</button></>
-        : <button className="secondary" disabled={busy} onClick={() => { setUnderstood(false); setConfirming(true); }}>{busy ? <LoaderCircle className="spin" /> : <FlaskConical />}Turn on…</button>}
+        : <button className="secondary" disabled={busy} onClick={() => setConfirming(true)}>{busy ? <LoaderCircle className="spin" /> : <FlaskConical />}Turn on…</button>}
     </div>
     {error || status?.error ? <p className="error-text" role="alert">{error || status?.error}</p> : null}
-    {confirming ? <div className="dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setConfirming(false); }}>
-      <section className="game-dialog experimental-uwp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="uwp-confirm-title">
-        <h2 id="uwp-confirm-title"><TriangleAlert />Turn on Experimental UWP Mode?</h2>
-        <ul>
-          <li><strong>Not tested.</strong> Experimental UWP Mode hasn't been tested with Nexus K. Games may not start, may crash, or may lose saves.</li>
-          <li><strong>Online games could get you banned.</strong> wine-pogue answers Xbox Live and Store licence checks on your PC instead of Microsoft's servers. Online services or anti-cheat may treat that as tampering and ban the account.</li>
-          <li>Only use it with games you own. It downloads about 160 MB from wine-pogue's GitHub releases and checks it against the release's SHA-256.</li>
-        </ul>
-        <label className="tool-checkbox"><input type="checkbox" checked={understood} onChange={event => setUnderstood(event.target.checked)} /><span>I understand this is untested and could get my account banned in online games.</span></label>
-        <div className="dialog-actions">
-          <button className="secondary" data-gamepad-cancel onClick={() => setConfirming(false)}>Cancel</button>
-          <button className="secondary danger" disabled={!understood} onClick={() => { setConfirming(false); void run(() => window.launcher.enableExperimentalUwp()); }}>Turn on</button>
-        </div>
-      </section></div> : null}
+    {confirming ? <UwpModeDialog heading="Turn on Experimental UWP Mode?" confirmLabel="Turn on" cancel={() => setConfirming(false)}
+      confirm={() => { setConfirming(false); void run(() => window.launcher.enableExperimentalUwp()); }} /> : null}
   </section>;
+}
+
+/** The warning shown before Experimental UWP Mode is turned on, from Settings or from a Store install. */
+export function UwpModeDialog({ heading, confirmLabel, cancel, confirm }: { heading: string; confirmLabel: string; cancel: () => void; confirm: () => void }) {
+  const [understood, setUnderstood] = useState(false);
+  return <div className="dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
+    <section className="game-dialog experimental-uwp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="uwp-confirm-title">
+      <h2 id="uwp-confirm-title"><TriangleAlert />{heading}</h2>
+      <ul>
+        <li><strong>Not tested.</strong> Experimental UWP Mode hasn't been tested with Nexus K. Games may not start, may crash, or may lose saves.</li>
+        <li><strong>Online games could get you banned.</strong> wine-pogue answers Xbox Live and Store licence checks on your PC instead of Microsoft's servers. Online services or anti-cheat may treat that as tampering and ban the account.</li>
+        <li>It downloads wine-pogue (about 160 MB) from its GitHub releases and checks it against the release's SHA-256. Nexus K only downloads games your account owns, or free ones.</li>
+      </ul>
+      <label className="tool-checkbox"><input type="checkbox" checked={understood} onChange={event => setUnderstood(event.target.checked)} /><span>I understand this is untested and could get my account banned in online games.</span></label>
+      <div className="dialog-actions">
+        <button className="secondary" data-gamepad-cancel onClick={cancel}>Cancel</button>
+        <button className="secondary danger" disabled={!understood} onClick={confirm}>{confirmLabel}</button>
+      </div>
+    </section>
+  </div>;
 }
 
 export function OverlaySettings({ settings, saveSettings }: { settings: Settings; saveSettings: (patch: Partial<Settings>) => void }) {
@@ -529,7 +536,7 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
   const [pick, setPick] = useState<string>();
   const spot = spots.find((item) => item.id === pick) ?? spots[0];
   const featured = spot?.game, task = spot?.task;
-  const canPlay = Boolean(!task && featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
+  const canPlay = Boolean(!task && featured && canStartGame(featured, data));
   const launchOptions = useGameLaunchOptions(featured, data);
   const primary = useRef<HTMLButtonElement>(null);
   const shelf = useRef<HTMLDivElement>(null);
@@ -740,7 +747,9 @@ export function StoreProductCard({ product, selected, disabled, label, select, i
       onFocus={() => select(product)} onClick={() => select(product)}>
       {product.posterUrl ? <img src={product.posterUrl} alt={`${product.title} cover`} /> : <div className="catalog-cover-placeholder"><Gamepad2 /></div>}
       {/* Every game here is a PC game, so only a game that can't (or may not) be installed is marked. */}
-      {product.installability === 'supported' ? null : <span className={`catalog-support ${product.installability}`}>{product.installability === 'unknown' ? '?' : <><Ban />Unsupported</>}</span>}
+      {product.installability === 'supported' ? null : product.uwpPackage === 'plain'
+        ? <span className="catalog-support uwp" title="An older UWP game: Experimental UWP Mode can install it"><FlaskConical />UWP</span>
+        : <span className={`catalog-support ${product.installability}`} title={product.installability === 'unknown' ? undefined : 'Nexus K can\'t install this game'}>{product.installability === 'unknown' ? '?' : <><Ban /><b className="catalog-support-label">Unsupported</b></>}</span>}
       {passName(product) ? <span className="catalog-pass-ribbon">Game Pass</span> : null}
       <div><GameTitle title={product.title} /><small>{product.publisher ?? product.productId}</small><StorePrice product={product} /></div>
     </button>
@@ -847,18 +856,22 @@ function StorePage({ data, toast, go, initialProduct, onInitialProductShown, ini
   }
 
   const uwpMode = data.settings.experimentalUwp === true;
-  const [uwpPhase, setUwpPhase] = useState<string>();
-  useEffect(() => window.launcher.onExperimentalUwpStatus(status => setUwpPhase(status.phase)), []);
-  const uwpInstall = (product: CatalogProduct) => uwpMode && product.installability !== 'supported';
+  // Older UWP games install from their own Store package with Experimental UWP Mode.
+  const uwpInstall = (product: CatalogProduct) => product.uwpPackage === 'plain';
+  const [uwpConfirm, setUwpConfirm] = useState<CatalogProduct>();
+  async function installUwp(product: CatalogProduct, turnOn = false) {
+    setBusy(product.productId);
+    try {
+      selectProduct(product);
+      await window.launcher.installUwpPackage({ productId: product.installProductId ?? product.productId, title: product.title, turnOn });
+      toast({ kind: 'success', message: `${product.title} was added to the Install Queue.` });
+      go('downloads');
+    } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
+    finally { setBusy(undefined); }
+  }
   async function install(product: CatalogProduct, target = installDestination(product)) {
     if (uwpInstall(product)) {
-      setBusy(product.productId);
-      try {
-        selectProduct(product);
-        const game = await window.launcher.installUwpPackage({ productId: product.installProductId ?? product.productId, title: product.title });
-        if (game) { toast({ kind: 'success', message: `${game.title} was added with Experimental UWP Mode.` }); go('library'); }
-      } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
-      finally { setBusy(undefined); }
+      if (uwpMode) await installUwp(product); else setUwpConfirm(product);
       return;
     }
     setBusy(product.productId);
@@ -890,11 +903,13 @@ function StorePage({ data, toast, go, initialProduct, onInitialProductShown, ini
   const isInstalled = (product: CatalogProduct) => installedIds.has(product.productId) || Boolean(product.installProductId && installedIds.has(product.installProductId));
   const queuedIds = new Set(data.downloads.filter(task => ['running', 'queued', 'paused'].includes(task.status)).map(task => task.productId.toUpperCase()));
   const isQueued = (product: CatalogProduct) => queuedIds.has(product.productId) || Boolean(product.installProductId && queuedIds.has(product.installProductId));
+  const installDisabled = (product: CatalogProduct) => Boolean(busy) || isInstalled(product) || isQueued(product)
+    || !uwpInstall(product) && (product.installability !== 'supported' || !data.backend.capabilities.streaming);
   const productCard = (product: CatalogProduct) => {
     const installed = isInstalled(product);
     return <StoreProductCard key={product.productId} product={product} selected={selected?.productId === product.productId}
-      disabled={uwpInstall(product) ? Boolean(busy) || installed : product.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || installed || isQueued(product)}
-      label={installed ? 'Installed' : isQueued(product) ? 'In Install Queue' : busy === product.productId ? 'Preparing…' : uwpInstall(product) ? 'Install (UWP Mode)…' : 'Install'}
+      disabled={installDisabled(product)}
+      label={installed ? 'Installed' : isQueued(product) ? 'In Install Queue' : busy === product.productId ? 'Preparing…' : uwpInstall(product) && !uwpMode ? 'Install…' : 'Install'}
       select={selectProduct} install={install} />;
   };
   const productGrid = (products: CatalogProduct[]) => <div className="catalog-grid" data-gamepad-grid>{products.map(productCard)}</div>;
@@ -932,7 +947,6 @@ function StorePage({ data, toast, go, initialProduct, onInitialProductShown, ini
 
   const searchView = catalog ? <><SectionTitle title={`Results for “${catalog.query}”`}><button type="button" className="secondary store-home" onClick={storeHome}><ArrowLeft />Store home</button></SectionTitle><StoreFilterBar products={catalog.products} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} />{productGrid(view(catalog.products))}{catalog.products.length > 0 && view(catalog.products).length === 0 ? noMatches(catalog.products.length) : null}{catalog.products.length === 0 ? <div className="empty-state compact"><div><Search /></div><h2>No games found</h2><p>Try a different title or a Microsoft Store Product ID.</p></div> : null}{catalog.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more results</button></div> : null}</> : null;
 
-  const installDisabled = (product: CatalogProduct) => uwpInstall(product) ? Boolean(busy) || isInstalled(product) : product.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || isInstalled(product) || isQueued(product);
   const art = selected?.heroUrl ?? selected?.posterUrl;
   const detail = selected ? <aside className="store-detail" aria-label={`${selected.title} details`}>
     <div className="store-detail-art">{art ? <img src={art} alt="" /> : <Gamepad2 />}<button type="button" className="store-detail-close" aria-label="Close details" onClick={() => setSelected(undefined)}><X /></button></div>
@@ -940,8 +954,8 @@ function StorePage({ data, toast, go, initialProduct, onInitialProductShown, ini
       <span className="overline">{selected.categories.slice(0, 2).join(' · ') || 'Game'}</span>
       <h2>{selected.title}</h2>
       <small className="store-detail-publisher">{selected.publisher ?? 'Publisher unavailable'}{selected.averageRating ? <><span aria-hidden="true">·</span><Star />{selected.averageRating.toFixed(1)}</> : null}</small>
-      <div className="store-detail-price"><StorePrice product={selected} /><span className={`store-detail-support ${selected.installability}`}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability === 'unknown' ? 'Not checked' : 'Unsupported'}</span></div>
-      <div className="catalog-install-box"><p className={selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p>{uwpInstall(selected) ? <p className="uwp-install-note"><FlaskConical />Experimental UWP Mode: if your account owns this game, Install downloads its UWP package from the Microsoft Store and runs it with wine-pogue. Encrypted packages can't be used. Untested; online play could get the account banned.</p> : null}{uwpPhase && busy === selected.productId ? <p className="uwp-install-note" role="status"><LoaderCircle className="spin" />{uwpPhase}</p> : null}<label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label><div className="button-row"><button className="primary" disabled={installDisabled(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : uwpInstall(selected) ? 'Install with UWP Mode…' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
+      <div className="store-detail-price"><StorePrice product={selected} /><span className={`store-detail-support ${uwpInstall(selected) ? 'uwp' : selected.installability}`}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability === 'unknown' ? 'Not checked' : uwpInstall(selected) ? 'UWP · Experimental' : selected.uwpPackage === 'encrypted' ? 'Encrypted UWP' : 'Unsupported'}</span></div>
+      <div className="catalog-install-box"><p className={uwpInstall(selected) ? 'uwp' : selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p>{uwpInstall(selected) ? <p className="uwp-install-note"><FlaskConical />{uwpMode ? 'Install adds it to the Install Queue, downloads its package from the Microsoft Store and unpacks it with wine-pogue.' : 'Experimental UWP Mode is off. Install asks before turning it on.'} Untested; online play could get the account banned.</p> : null}{uwpInstall(selected) ? null : <label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label>}<div className="button-row"><button className="primary" disabled={installDisabled(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : uwpInstall(selected) ? uwpMode ? 'Install with UWP Mode' : 'Install with UWP Mode…' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
       {selected.description ? <p className="store-detail-description">{selected.description}</p> : null}
       <small className="store-detail-ids">Store ID {selected.productId}{selected.installProductId ? ` · Package ID ${selected.installProductId}` : ''}</small>
     </div>
@@ -966,6 +980,8 @@ function StorePage({ data, toast, go, initialProduct, onInitialProductShown, ini
       </div>
       {detail}
     </div>
+    {uwpConfirm ? <UwpModeDialog heading={`Turn on Experimental UWP Mode to install ${uwpConfirm.title}?`} confirmLabel="Turn on and install"
+      cancel={() => setUwpConfirm(undefined)} confirm={() => { const product = uwpConfirm; setUwpConfirm(undefined); void installUwp(product, true); }} /> : null}
   </main>;
 }
 
@@ -1430,7 +1446,7 @@ export function LibraryPage({ data, toast, filters, onFiltersChange, selection }
     contentDisabled: !game.storeId || data.auth.stored !== true || !data.backend.capabilities.library,
   });
   const selectedPanel = selected && detailOpen ? <GameDetails key={`${selected.id}:${data.auth.username}:${data.auth.stored}:${data.auth.running}:${data.backend.binaryPath}:${data.settings.market}`} game={selected} data={data} back={() => setDetailOpen(false)} play={<>
-          <button className="primary" data-gamepad-play disabled={gameBusy || selected.installState !== 'ready' || !data.backend.capabilities.run || !(data.settings.winePath || data.runtime.winePath)} onClick={() => play()}>{gameBusy ? <LoaderCircle className="spin" /> : <Play fill="currentColor" />}{gameBusy ? 'Working…' : 'Play'}</button>
+          <button className="primary" data-gamepad-play disabled={gameBusy || !canStartGame(selected, data)} onClick={() => play()}>{gameBusy ? <LoaderCircle className="spin" /> : <Play fill="currentColor" />}{gameBusy ? 'Working…' : 'Play'}</button>
           {gameBusy && !(selectedOperation?.kind === 'prerequisite' && selectedOperation.status === 'running') ? <button className="secondary danger" onClick={stopGame}><X />Stop</button> : null}
         </>} manage={<GameMenuActions {...managementProps(selected)} />} technical={<dl><div><dt>Store ID</dt><dd>{selected.storeId ?? 'Not found'}</dd></div><div><dt>Executable</dt><dd>{selected.executable ?? 'Not found'}</dd></div><div><dt>Location</dt><dd>{selected.path}</dd></div></dl>} notices={<>
       {selected.installMessage ? <div className="alert amber"><CircleAlert /><span>{selected.installMessage}</span></div> : null}
@@ -1462,77 +1478,150 @@ export function LibraryPage({ data, toast, filters, onFiltersChange, selection }
   </main>;
 }
 
+/** Play can start a finished Xodus install once the backend and Wine are ready, or a UWP game wine-pogue runs from its own files. */
+export function canStartGame(game: Game, data: AppSnapshot): boolean {
+  if (data.settings.experimentalUwp === true && game.launchTools?.experimentalUwp === true) return Boolean(game.executable);
+  return game.installState === 'ready' && Boolean(data.backend.capabilities.run) && Boolean(data.settings.winePath || data.runtime.winePath);
+}
+
 export function DownloadsPage({ data, toast }: { data: AppSnapshot; toast: (value: Toast) => void }) {
   const startPackageInstall = usePackageInstall();
-  const [expanded, setExpanded] = useState<string>();
   const [retrying, setRetrying] = useState<string>();
   const [cancelId, setCancelId] = useState<string>(), [cancelOptions, setCancelOptions] = useState<DownloadCancelOptions>();
   const [checkingCancel, setCheckingCancel] = useState(false), [cancelling, setCancelling] = useState(false), [cancelError, setCancelError] = useState<string>();
+  const [unfinished, setUnfinished] = useState<UnfinishedInstall[]>([]), [finishing, setFinishing] = useState<string>();
   const cancelTask = data.downloads.find(task => task.id === cancelId);
   useEffect(() => {
     if (!cancelId) return;
     let current = true; setCancelOptions(undefined); setCheckingCancel(true); setCancelError(undefined);
     void window.launcher.getDownloadCancelOptions(cancelId).then(options => { if (current) setCancelOptions(options); })
-      .catch(() => { if (current) setCancelOptions({ deleteFilesAllowed: false, reason: 'File ownership could not be verified. You can still cancel and keep the files.' }); })
+      .catch(() => { if (current) setCancelOptions({ deleteFilesAllowed: false, reason: 'Nexus K couldn\'t check this game\'s folder. You can still cancel and keep its files.' }); })
       .finally(() => { if (current) setCheckingCancel(false); });
     return () => { current = false; };
   }, [cancelId]);
+  // Game folders a download never finished in: looked for again whenever the queue or the library changes.
+  const queueKey = `${data.downloads.map(task => `${task.id}:${task.status}`).join()}|${data.games.map(game => `${game.id}:${game.installState}`).join()}`;
+  useEffect(() => {
+    let current = true;
+    void window.launcher.unfinishedInstalls().then(list => { if (current) setUnfinished(list); }, () => undefined);
+    return () => { current = false; };
+  }, [queueKey]);
   async function cancel(mode: 'keep' | 'delete-files') {
     if (!cancelId || cancelling) return;
     setCancelling(true); setCancelError(undefined);
-    try { await window.launcher.cancelDownload(cancelId, mode); setCancelId(undefined); toast({ kind: 'success', message: mode === 'delete-files' ? 'Download cancelled. Downloaded files were deleted.' : 'Download cancelled. Files were kept.' }); }
-    catch (error) { setCancelError(errorMessage(error)); }
+    try {
+      await window.launcher.cancelDownload(cancelId, mode); setCancelId(undefined);
+      toast({ kind: 'success', message: mode === 'delete-files' ? 'Download cancelled, and its files were deleted.' : cancelOptions?.nothingToDelete ? 'Download cancelled.' : 'Download cancelled. Its files were kept, so you can finish it later.' });
+    } catch (error) { setCancelError(errorMessage(error)); }
     finally { setCancelling(false); }
   }
-  async function pauseOrResume(task: AppSnapshot['downloads'][number]) {
+  async function act(work: () => Promise<unknown>) {
+    try { await work(); } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
+  }
+  async function finish(item: UnfinishedInstall) {
+    setFinishing(item.path);
     try {
-      if (task.status === 'paused') await window.launcher.resumeDownload(task.id);
-      else await window.launcher.pauseDownload(task.id);
+      if (item.gameId) await window.launcher.finishGameInstall(item.gameId);
+      else if (item.selectedContentId) await window.launcher.startInstall({ productId: item.productId, title: item.title, destination: item.path, selectedContentId: item.selectedContentId, selectionMarket: item.selectionMarket });
+      else if (!await startPackageInstall({ productId: item.productId, title: item.title, destination: item.path })) return;
+      setUnfinished(list => list.filter(entry => entry.path !== item.path));
+      toast({ kind: 'success', message: `Finishing ${item.title}. It picks up from the files already downloaded.` });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
+    finally { setFinishing(undefined); }
   }
-  async function remove(id: string) {
-    try { await window.launcher.removeDownload(id); if (expanded === id) setExpanded(undefined); }
-    catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
-  }
+  async function remove(id: string) { await act(() => window.launcher.removeDownload(id)); }
   async function clearFinished() {
-    try { await window.launcher.clearFinishedDownloads(); setExpanded(undefined); toast({ kind: 'success', message: 'Finished queue entries cleared. Game files were kept.' }); }
+    try { await window.launcher.clearFinishedDownloads(); toast({ kind: 'success', message: 'Finished entries cleared. Game files were kept.' }); }
     catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
   }
   async function retry(task: AppSnapshot['downloads'][number]) {
     setRetrying(task.id);
     try {
-      if (task.kind === 'update' && task.gameId) await window.launcher.updateInstalledGame(task.gameId);
+      if (task.uwp) await window.launcher.installUwpPackage({ productId: task.productId, title: task.title });
+      else if (task.kind === 'update' && task.gameId) await window.launcher.updateInstalledGame(task.gameId);
       else if (task.kind === 'content') {
-        if (!task.gameId) throw Error('This content download has no parent game.');
+        if (!task.gameId) throw Error('This add-on download has no game.');
         await window.launcher.installGameContent(task.gameId, task.productId);
       }
       else if (!await startPackageInstall({ productId: task.productId, title: task.title, destination: task.destination })) return;
-      toast({ kind: 'success', message: `Retrying ${task.title} with Xodus.` });
+      toast({ kind: 'success', message: `Retrying ${task.title}.` });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setRetrying(undefined); }
   }
 
-  const finishedCount = data.downloads.filter((task) => !['running', 'paused', 'queued'].includes(task.status)).length;
-  const ordered = [
-    ...data.downloads.filter(task => task.status === 'running' || task.status === 'paused'),
-    ...data.downloads.filter(task => task.status === 'queued').reverse(),
-    ...data.downloads.filter(task => !['running', 'paused', 'queued'].includes(task.status)),
-  ];
-  const queuedTasks = ordered.filter(task => task.status === 'queued');
+  const order = data.downloadOrder ?? [];
+  // The install running now; an older snapshot without the queue's order shows every running one.
+  const current = data.downloads.filter(task => data.activeDownload !== undefined ? task.id === data.activeDownload : task.status === 'running');
+  const place = (task: DownloadTask) => { const index = order.indexOf(task.id); return index < 0 ? Number.MAX_SAFE_INTEGER : index; };
+  const waiting = data.downloads.filter(task => task.status === 'queued' && !current.includes(task)).sort((a, b) => place(a) - place(b));
+  const paused = data.downloads.filter(task => task.status === 'paused' && !current.includes(task));
+  const finished = data.downloads.filter(task => !['running', 'paused', 'queued'].includes(task.status));
+  const cover = (task: DownloadTask, fallback: ReactNode) => task.coverUrl ? <img className="download-cover" src={task.coverUrl} alt={`${task.title} artwork`} /> : fallback;
+  const heading = (task: DownloadTask) => <div className="download-heading"><div><h3>{task.kind === 'update' ? `Update · ${task.title}` : task.title}</h3><span>{task.uwp ? 'UWP game · ' : ''}{task.productId} · {task.destination}</span></div><strong>{queueBadge(task)}</strong></div>;
+  const cancelButton = (task: DownloadTask) => <button disabled={task.cancelling} onClick={() => setCancelId(task.id)} title="Cancel download">{task.cancelling ? <LoaderCircle className="spin" /> : <X />}</button>;
+  const savedBar = (task: DownloadTask) => task.progress ? <div className="progress-track"><i style={{ width: `${task.progress}%` }} /></div> : null;
+
+  const empty = !data.downloads.length && !unfinished.length;
   return <main className="page downloads-page">
-    <header className="page-header"><div><h1>Install Queue</h1></div>{finishedCount ? <button className="secondary" disabled={data.downloads.some(task => task.cancelling)} onClick={clearFinished}><Trash2 />Clear finished</button> : null}</header>
+    <header className="page-header"><div><h1>Install Queue</h1></div>{finished.length ? <button className="secondary" disabled={data.downloads.some(task => task.cancelling)} onClick={clearFinished}><Trash2 />Clear finished</button> : null}</header>
     {data.downloadProgressSupported === false ? <div className="alert amber"><CircleAlert /><span>Update the Nexus backend in Settings for numeric download progress and Pause/Resume. Downloads still work with an older backend.</span></div> : null}
-    {data.downloads.length === 0 ? <div className="empty-state"><div><Download /></div><h2>Nothing in the queue</h2><p>Installations started from Store will appear here.</p></div> : <div className="download-list">{ordered.map((task) => {
-      const running = task.status === 'running'; const paused = task.status === 'paused'; const queued = task.status === 'queued'; const active = running || paused || queued; const failed = task.status === 'failed';
-      const actions = <div className="download-actions">{active ? <>{!queued ? <button disabled={task.cancelling || !task.canPause || task.controlPending} onClick={() => pauseOrResume(task)} title={paused ? 'Resume download' : task.canPause ? 'Pause download' : 'Pause is available while downloading game files'}>{task.controlPending ? <LoaderCircle className="spin" /> : paused ? <Play /> : <Pause />}</button> : null}<button disabled={task.cancelling} onClick={() => setCancelId(task.id)} title="Cancel download">{task.cancelling ? <LoaderCircle className="spin" /> : <X />}</button></> : null}{failed || task.status === 'cancelled' ? <button disabled={task.cancelling || Boolean(retrying) || (task.kind === 'update' || task.kind === 'content') && data.downloads.some((entry) => ['running', 'paused', 'queued'].includes(entry.status))} onClick={() => retry(task)} title="Retry installation"><RefreshCw className={retrying === task.id ? 'spin' : ''} /></button> : null}<button onClick={() => setExpanded(expanded === task.id ? undefined : task.id)} title="Show log"><Terminal /></button><button onClick={() => window.launcher.openPath(task.destination)} title="Open folder"><FolderOpen /></button>{!active ? <button disabled={task.cancelling} onClick={() => remove(task.id)} title="Remove from queue"><Trash2 /></button> : null}</div>;
-      const log = expanded === task.id ? <pre className="task-log">{task.log.length ? task.log.join('\n') : 'Xodus has not emitted text output yet.'}</pre> : null;
-      if (running || paused) return <DownloadHero key={task.id} task={task} settings={data.settings} actions={actions} log={log} />;
-      return <article className={`download-item ${task.status}`} key={task.id}>
-        <div className="download-status">{task.coverUrl ? <img className="download-cover" src={task.coverUrl} alt={`${task.title} artwork`} /> : running ? <LoaderCircle className="spin" /> : queued ? <Clock3 /> : paused ? <Pause /> : failed ? <CircleAlert /> : task.status === 'complete' ? <PackageCheck /> : <X />}{task.coverUrl && (running || failed) ? <span className={`download-badge ${failed ? 'failed' : ''}`}>{running ? <LoaderCircle className="spin" /> : <CircleAlert />}</span> : null}</div>
-        <div className="download-main"><div className="download-heading"><div><h3>{task.kind === 'update' ? `Update · ${task.title}` : task.title}</h3><span>{task.productId} · {task.destination}</span></div><strong>{queueBadge(task)}</strong></div><div className={`progress-track ${task.progress === null && running ? 'indeterminate' : ''}`}><i style={{ width: `${task.progress ?? 0}%` }} /></div><p className={failed ? 'error-text' : ''}>{queueLine(task, queuedTasks.indexOf(task) + 1)}</p>{log}</div>
-        {actions}
-      </article>;
-    })}</div>}
+    {empty ? <div className="empty-state"><div><Download /></div><h2>Nothing in the queue</h2><p>Installations started from Store will appear here.</p></div> : <div className="download-list">
+      {current.map(task => <DownloadHero key={task.id} task={task} settings={data.settings} actions={<div className="download-actions">
+        <button disabled={task.cancelling || !task.canPause || task.controlPending} onClick={() => void act(() => task.status === 'paused' ? window.launcher.resumeDownload(task.id) : window.launcher.pauseDownload(task.id))}
+          title={task.status === 'paused' ? 'Resume download' : task.canPause ? waiting.length ? 'Pause: the next download starts, and this one keeps its progress' : 'Pause download' : 'Pause is available while downloading game files'}>
+          {task.controlPending ? <LoaderCircle className="spin" /> : task.status === 'paused' ? <Play /> : <Pause />}</button>
+        {cancelButton(task)}
+        <button onClick={() => window.launcher.openPath(task.destination)} title="Open folder"><FolderOpen /></button>
+      </div>} />)}
+
+      {waiting.length ? <SectionTitle title="Up next" /> : null}
+      {waiting.map((task, index) => <article className="download-item queued" key={task.id}>
+        <div className="download-status">{cover(task, <Clock3 />)}</div>
+        <div className="download-main">{heading(task)}{savedBar(task)}<p>{queueLine(task, index + 1)}</p></div>
+        <div className="download-actions">
+          <button disabled={task.cancelling} onClick={() => void act(() => window.launcher.resumeDownload(task.id))} title={current.length ? 'Download now: the current download continues right after it' : 'Download now'}><ArrowDownToLine /></button>
+          <button disabled={task.cancelling || index === 0} onClick={() => void act(() => window.launcher.moveDownload(task.id, -1))} title="Move up"><ChevronUp /></button>
+          <button disabled={task.cancelling || index === waiting.length - 1} onClick={() => void act(() => window.launcher.moveDownload(task.id, 1))} title="Move down"><ChevronDown /></button>
+          {cancelButton(task)}
+        </div>
+      </article>)}
+
+      {paused.length ? <SectionTitle title="Paused" /> : null}
+      {paused.map(task => <article className="download-item paused" key={task.id}>
+        <div className="download-status">{cover(task, <Pause />)}</div>
+        <div className="download-main">{heading(task)}{savedBar(task)}<p>{queueLine(task, 0)}</p></div>
+        <div className="download-actions">
+          <button disabled={task.cancelling || task.controlPending} onClick={() => void act(() => window.launcher.resumeDownload(task.id))} title={current.length ? 'Resume now: the current download continues right after it' : 'Resume download'}>{task.controlPending ? <LoaderCircle className="spin" /> : <Play />}</button>
+          {cancelButton(task)}
+          <button onClick={() => window.launcher.openPath(task.destination)} title="Open folder"><FolderOpen /></button>
+        </div>
+      </article>)}
+
+      {unfinished.length ? <SectionTitle title="Found on this PC" /> : null}
+      {unfinished.map(item => <article className="download-item unfinished" key={item.path}>
+        <div className="download-status">{item.coverUrl ? <img className="download-cover" src={item.coverUrl} alt={`${item.title} artwork`} /> : <HardDriveDownload />}</div>
+        <div className="download-main"><div className="download-heading"><div><h3>{item.title}</h3><span>{item.productId} · {item.path}</span></div><strong>Unfinished</strong></div>
+          <p>Part of this game is already downloaded{item.modifiedAt ? `, last on ${new Date(item.modifiedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}. Finish installing picks up from those files.</p></div>
+        <div className="download-actions">
+          <button className="download-finish" disabled={Boolean(finishing)} onClick={() => void finish(item)}>{finishing === item.path ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}Finish installing</button>
+          <button onClick={() => window.launcher.openPath(item.path)} title="Open folder"><FolderOpen /></button>
+        </div>
+      </article>)}
+
+      {finished.length ? <SectionTitle title="Finished" /> : null}
+      {finished.map(task => {
+        const failed = task.status === 'failed';
+        return <article className={`download-item ${task.status}`} key={task.id}>
+          <div className="download-status">{cover(task, failed ? <CircleAlert /> : task.status === 'complete' ? <PackageCheck /> : <X />)}{task.coverUrl && failed ? <span className="download-badge failed"><CircleAlert /></span> : null}</div>
+          <div className="download-main">{heading(task)}<div className="progress-track"><i style={{ width: `${task.progress ?? 0}%` }} /></div><p className={failed ? 'error-text' : ''}>{queueLine(task, 0)}</p></div>
+          <div className="download-actions">
+            {failed || task.status === 'cancelled' ? <button disabled={task.cancelling || Boolean(retrying) || (task.kind === 'update' || task.kind === 'content') && data.downloads.some(entry => ['running', 'paused', 'queued'].includes(entry.status))} onClick={() => retry(task)} title="Retry installation"><RefreshCw className={retrying === task.id ? 'spin' : ''} /></button> : null}
+            <button onClick={() => window.launcher.openPath(task.destination)} title="Open folder"><FolderOpen /></button>
+            <button disabled={task.cancelling} onClick={() => remove(task.id)} title="Remove from queue"><Trash2 /></button>
+          </div>
+        </article>;
+      })}
+    </div>}
     {cancelTask ? <DownloadCancelDialog task={cancelTask} options={cancelOptions} loading={checkingCancel} busy={cancelling || Boolean(cancelTask.cancelling)} error={cancelError} close={() => setCancelId(undefined)} choose={mode => { void cancel(mode); }} /> : null}
   </main>;
 }

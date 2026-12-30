@@ -48,6 +48,29 @@ interface PackageSupport {
   installProductId?: string;
   packageFormat?: string;
   supportNote: string;
+  uwpPackage?: CatalogProduct['uwpPackage'];
+}
+
+/** Platforms whose packages a PC can open: Windows 10/11 desktop and universal apps, and Windows 8 apps. */
+const PC_PLATFORMS = new Set(['Windows.Desktop', 'Windows.Universal', 'Windows.Windows8x']);
+
+/** A UWP game's own package for PC: a plain .appx/.msix wine-pogue can run, or an encrypted one only Windows can open.
+ *  Microsoft only hands out packages with a Windows Update category. */
+function uwpPackage(product: Record<string, unknown>): CatalogProduct['uwpPackage'] {
+  let plain = false, encrypted = false, delivered = false;
+  for (const availability of Array.isArray(product.DisplaySkuAvailabilities) ? product.DisplaySkuAvailabilities : []) {
+    const properties = object(object(object(availability)?.Sku)?.Properties);
+    if (string(object(properties?.FulfillmentData)?.WuCategoryId)) delivered = true;
+    for (const entry of Array.isArray(properties?.Packages) ? properties.Packages : []) {
+      const pkg = object(entry);
+      const platforms = (Array.isArray(pkg?.PlatformDependencies) ? pkg.PlatformDependencies : []).map(dependency => string(object(dependency)?.PlatformName));
+      if (!platforms.some(platform => platform && PC_PLATFORMS.has(platform))) continue;
+      const format = string(pkg?.PackageFormat)?.toUpperCase() ?? '';
+      if (/^E(APPX|MSIX)(BUNDLE)?$/.test(format)) encrypted = true;
+      else if (/^(APPX|MSIX)(BUNDLE)?$/.test(format)) plain = true;
+    }
+  }
+  return !delivered ? undefined : plain ? 'plain' : encrypted ? 'encrypted' : undefined;
 }
 
 interface BundleReference {
@@ -193,6 +216,24 @@ function directPackageSupport(product: Record<string, unknown> | undefined): Pac
     packageFormat: 'MSIXVC',
     supportNote: 'A direct Windows.Desktop MSIXVC package was verified. Ownership is checked by Xodus when installation starts.',
   };
+  const uwp = uwpPackage(product);
+  if (uwp === 'plain') return {
+    installability: 'unsupported', uwpPackage: uwp, packageFormat: 'UWP',
+    supportNote: 'This is an older UWP game. Xodus can\'t stream it, but Experimental UWP Mode installs it straight from the Store and runs it with wine-pogue.',
+  };
+  if (uwp === 'encrypted') return {
+    installability: 'unsupported', uwpPackage: uwp, packageFormat: 'UWP (encrypted)',
+    supportNote: 'This UWP game only comes as an encrypted package that only Windows can open, so Nexus K can\'t install it.',
+  };
+  const packages = skus.flatMap(availability => {
+    const entries = object(object(object(availability)?.Sku)?.Properties)?.Packages;
+    return Array.isArray(entries) ? entries : [];
+  });
+  if (!desktopFormats.size && packages.length && packages.every(entry => (Array.isArray(object(entry)?.PlatformDependencies) ? object(entry)!.PlatformDependencies as unknown[] : [])
+    .every(dependency => string(object(dependency)?.PlatformName) === 'Windows.Xbox'))) return {
+    installability: 'unsupported', packageFormat: 'Xbox',
+    supportNote: 'This version only runs on Xbox consoles. Look for its PC version in the Store.',
+  };
   if (desktopFormats.size > 0) return {
     installability: 'unsupported',
     packageFormat: [...desktopFormats].join(', '),
@@ -252,6 +293,8 @@ function packageSupport(productId: string, details: Map<string, Record<string, u
   const resolved = packageSupport(candidates[0].productId, details, nextVisited);
   if (resolved.installability !== 'supported') return {
     ...resolved,
+    // A UWP game is installed from the product the offer points to.
+    ...(resolved.uwpPackage ? { installProductId: resolved.installProductId ?? candidates[0].productId } : {}),
     supportNote: `The Store offer points to ${candidates[0].productId}, but ${resolved.supportNote.charAt(0).toLowerCase()}${resolved.supportNote.slice(1)}`,
   };
   const installProductId = resolved.installProductId ?? candidates[0].productId;

@@ -327,6 +327,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .catalog-install-box { margin: 24px; padding: 20px; border: 1px solid rgba(255,255,255,.14); background: rgba(27,30,33,.94); }
 .catalog-install-box > p { margin: 0 0 14px; padding-left: 10px; border-left: 2px solid #d9a74e; color: #c6c9cd; font-size: 9px; line-height: 1.5; }
 .catalog-install-box > p.supported { border-color: var(--green); }
+.catalog-install-box > p.uwp { border-color: rgba(var(--accent-rgb), .7); }
 .catalog-install-box label { display: grid; gap: 7px; color: #d2d4d7; font-size: 9px; }
 .catalog-install-box input { width: 100%; height: 38px; border: 1px solid #4b5056; background: #141618; padding: 0 10px; outline: 0; font-size: 9px; }
 .catalog-install-box .button-row { margin-top: 12px; }
@@ -366,6 +367,15 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .catalog-support svg { width: 12px; height: 12px; flex: none; }
 .catalog-support.unsupported { color: #ffc46b; background: linear-gradient(rgba(255,166,51,.18), rgba(255,166,51,.18)), rgba(0,0,0,.66); box-shadow: inset 0 0 0 1px rgba(255,180,80,.36), 0 2px 10px rgba(0,0,0,.28); }
 .catalog-support.unknown { padding: 4px 8px; }
+.catalog-support-label { font: inherit; }
+/* On a card too narrow for both, the Unsupported tag keeps its icon and drops the word, so it never runs under the Game Pass ribbon. */
+.catalog-card-main { container-type: inline-size; }
+@container (max-width: 200px) {
+  .catalog-card-main:has(.catalog-pass-ribbon) .catalog-support.unsupported { padding: 5px; }
+  .catalog-card-main:has(.catalog-pass-ribbon) .catalog-support-label { display: none; }
+}
+/* An older UWP game Experimental UWP Mode can install: the accent, not a warning. */
+.catalog-support.uwp { color: var(--accent-text); background: linear-gradient(rgba(var(--accent-rgb), .22), rgba(var(--accent-rgb), .22)), rgba(0,0,0,.66); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .48), 0 2px 10px rgba(0,0,0,.28); }
 .catalog-card-install { min-height: 34px; margin: 0 10px; padding: 0 10px; border: 1px solid rgba(255,255,255,.16); background: #34383d; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; font-size: 9px; font-weight: 650; }
 .catalog-card-install:not(:disabled):hover { background: var(--accent-strong); color: var(--on-accent); border-color: var(--accent-strong); }
 .catalog-card-install:disabled { opacity: .42; cursor: not-allowed; }
@@ -689,6 +699,15 @@ html[data-layout="handheld"] .choice-dialog { max-height: calc(var(--hh-vh) - 40
 .download-actions button { width: 36px; height: 36px; padding: 0; border: 1px solid rgba(255,255,255,.13); border-radius: 999px; background: #32363b; color: #f7f7f8; display: grid; place-items: center; cursor: pointer; }
 .download-actions button:hover:not(:disabled) { background: #3b4046; }
 .download-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.download-list > .section-title { margin: 18px 2px 4px; }
+.download-list > .section-title h2 { font-size: 17px; }
+.download-item > .download-actions { align-self: center; }
+/* Finish installing: the one text button in the queue, an accent pill like the Store's install buttons
+   (specific enough to win over the light and see-through panel button colours). */
+.download-list .download-item.unfinished .download-actions > button.download-finish { width: auto; padding: 0 16px 0 12px; display: inline-flex; gap: 7px; border-color: transparent; background: var(--accent-strong); color: var(--on-accent); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.download-list .download-item.unfinished .download-actions > button.download-finish:hover:not(:disabled) { background: var(--accent-strong); filter: brightness(1.08); }
+.download-item:is(.paused, .unfinished) .download-heading strong { background: rgba(225,182,83,.14); color: #e1b653; }
+.download-item.paused .progress-track i { background: #e1b653; }
 /* Install queue: the current install in full detail. */
 .download-hero { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 22px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .download-hero-art { width: 150px; aspect-ratio: 1; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: #30343a; color: var(--muted); }
@@ -1072,6 +1091,7 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled) { t
 .store-detail-support { color: #aeb3b9; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .store-detail-support.supported { color: var(--accent-text); }
 .store-detail-support.unsupported { color: #e5ad68; }
+.store-detail-support.uwp { color: var(--accent-text); }
 .store-detail .catalog-install-box { margin: 4px 0 0; padding: 14px; border-radius: 6px; }
 .store-detail .catalog-install-box .button-row { flex-wrap: wrap; }
 .store-detail-description { margin: 2px 0 0; color: #c5c8cc; font-size: 11px; line-height: 1.55; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }

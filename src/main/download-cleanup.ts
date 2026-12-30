@@ -9,8 +9,21 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const contains = (parent: string, child: string) => { const relative = path.relative(parent, child); return !relative || !relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative); };
 const denied = (reason: string): DownloadCancelOptions => ({ deleteFilesAllowed: false, reason });
 
+/** Xodus' checkpoint journal and temporary container: a download that hasn't finished. */
+export const partialDownloadFiles = ['.nexus-streaming-v1.jsonl', '.xodus-streaming-tmp.msixvc'];
+
+/** Whether a folder holds a download that never finished: checkpoints or a temporary container, and no finished container. */
+export async function unfinishedDownload(directory: string): Promise<boolean> {
+  try {
+    const entries = new Set(await fs.readdir(directory));
+    return !entries.has('.xodus-streaming.msixvc') && partialDownloadFiles.some(name => entries.has(name));
+  } catch { return false; }
+}
+
 /** Proof is private launcher state, never a flag supplied by renderer/task JSON.
- * Existing directories, updates, content and historical untracked installs fail closed. */
+ * Updates, content and untracked installs fail closed. An existing directory is only taken on
+ * when it's provably a download: tracked for an earlier queue entry of the same game, or an
+ * unfinished Xodus download straight inside the install folder. */
 export class DownloadCleanup {
   private readonly root: string;
   constructor(userData: string,
@@ -43,11 +56,62 @@ export class DownloadCleanup {
       if (!metadata.isFile() || metadata.nlink !== 1 || metadata.size > 256 || await marker.readFile('utf8') !== proof.token) throw Error('Installation marker changed.');
     } finally { await marker.close(); }
   }
-  async prepare(task: DownloadTask): Promise<void> {
+  async prepare(task: DownloadTask, installRoot?: string): Promise<void> {
     if (task.kind !== 'install' || task.gameId) { await fs.mkdir(task.destination, { recursive: true }); return; }
     await fs.mkdir(path.dirname(task.destination), { recursive: true });
     try { await fs.mkdir(task.destination); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'EEXIST') return; throw error; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      await this.adopt(task, installRoot);
+      return;
+    }
+    await this.record(task);
+  }
+  /** Takes on a folder that's already there, when it's provably a download. Anything else stays undeletable. */
+  private async adopt(task: DownloadTask, installRoot?: string): Promise<void> {
+    try {
+      if (await this.owned(task)) return;
+      // A record for this entry that no longer matches the folder is useless; it'd block a new one.
+      await this.safeRoot().then(() => fs.rm(this.file(task.id), { force: true }), () => {});
+      if (await this.transfer(task)) return;
+      // A download left unfinished, straight inside the install folder.
+      if (!installRoot || path.dirname(task.destination) !== await canonicalInstallPath(installRoot)) return;
+      if (await unfinishedDownload(task.destination)) await this.record(task);
+    } catch { /* It stays undeletable. */ }
+  }
+  private owned(task: DownloadTask): Promise<boolean> {
+    return this.proof(task).then(proof => this.verify(task.destination, proof)).then(() => true, () => false);
+  }
+  /** Tracked for an earlier queue entry of this game, in this folder: the record moves to this entry. */
+  private async transfer(task: DownloadTask): Promise<boolean> {
+    const names = await this.safeRoot().then(() => fs.readdir(this.root), () => [] as string[]);
+    for (const name of names) {
+      const id = name.endsWith('.json') ? name.slice(0, -5) : '';
+      if (!uuid.test(id) || id === task.id) continue;
+      const proof = await this.proof({ ...task, id }).catch(() => undefined);
+      if (!proof || !await this.verify(task.destination, proof).then(() => true, () => false)) continue;
+      await fs.writeFile(this.file(task.id), JSON.stringify({ ...proof, id: task.id }), { flag: 'wx', mode: 0o600 });
+      await fs.unlink(this.file(id));
+      return true;
+    }
+    return false;
+  }
+  /** The game a tracked download folder was downloading. */
+  async trackedProduct(directory: string): Promise<string | undefined> {
+    const names = await this.safeRoot().then(() => fs.readdir(this.root), () => [] as string[]);
+    for (const name of names) {
+      const id = name.endsWith('.json') ? name.slice(0, -5) : '';
+      if (!uuid.test(id)) continue;
+      try {
+        const value = JSON.parse(await fs.readFile(this.file(id), 'utf8')) as Proof;
+        if (value.directory !== directory || !/^[A-Z0-9]{12}$/i.test(value.product)) continue;
+        await this.verify(directory, value);
+        return value.product;
+      } catch { /* Not this folder's record. */ }
+    }
+    return undefined;
+  }
+  private async record(task: DownloadTask): Promise<void> {
     // Failure to record ownership must never make a pre-existing directory deletable.
     try {
       if (await fs.realpath(task.destination) !== task.destination) return;
@@ -60,17 +124,23 @@ export class DownloadCleanup {
       await fs.writeFile(this.file(task.id), JSON.stringify(proof), { flag: 'wx', mode: 0o600 });
     } catch { /* Download can continue, but automatic deletion stays unavailable. */ }
   }
-  async options(task: DownloadTask, locked: string[], roots: string[]): Promise<DownloadCancelOptions> {
-    if (task.kind !== 'install' || task.gameId) return denied('Updates and DLC keep their files to protect the installed game.');
-    if (task.status === 'complete') return denied('Completed installations cannot be deleted by cancelling a download.');
+  async options(task: DownloadTask, locked: string[], roots: string[], installRoot?: string): Promise<DownloadCancelOptions> {
+    if (task.kind === 'update' || task.gameId) return denied('This game is in your library, so its files stay. To delete it, uninstall it from your library.');
+    if (task.kind !== 'install') return denied('Add-on files are part of the installed game, so they stay. To delete them, uninstall the game from your library.');
+    if (task.status === 'complete') return denied('This game has finished installing. To delete it, uninstall it from your library.');
+    if (!await fs.lstat(task.destination).then(() => true, error => (error as NodeJS.ErrnoException).code !== 'ENOENT')) {
+      return { deleteFilesAllowed: false, nothingToDelete: true, reason: 'Nothing has been downloaded for this game yet.' };
+    }
+    // Not started yet: the folder may already hold its earlier progress.
+    if (task.status === 'queued' || task.status === 'paused') await this.adopt(task, installRoot);
     try {
       const proof = await this.proof(task), directory = await fs.realpath(task.destination);
       if (directory !== task.destination) return denied('The installation folder changed or contains a symbolic link.');
       await this.verify(directory, proof);
-      for (const item of locked) if (installPathsOverlap(directory, await canonicalInstallPath(item))) return denied('This folder is used by a game or another installation.');
-      for (const item of roots) if (contains(directory, await canonicalInstallPath(item))) return denied('This is a protected installation or system location.');
+      for (const item of locked) if (installPathsOverlap(directory, await canonicalInstallPath(item))) return denied('Another game or download uses this folder, so its files are kept.');
+      for (const item of roots) if (contains(directory, await canonicalInstallPath(item))) return denied('This folder holds more than this game, so its files are kept.');
       return { deleteFilesAllowed: true };
-    } catch { return denied('Only a new installation folder created and tracked by this launcher can be deleted. Existing or untracked folders are kept.'); }
+    } catch { return denied('This folder was there before Nexus K downloaded into it, so its files are kept. You can delete it yourself after cancelling.'); }
   }
   private async validateTree(directory: string, device: string): Promise<void> {
     let count = 0;
@@ -88,8 +158,8 @@ export class DownloadCleanup {
     }
     await visit(directory);
   }
-  async remove(task: DownloadTask, locked: string[], roots: string[]): Promise<void> {
-    const options = await this.options(task, locked, roots);
+  async remove(task: DownloadTask, locked: string[], roots: string[], installRoot?: string): Promise<void> {
+    const options = await this.options(task, locked, roots, installRoot);
     if (!options.deleteFilesAllowed) throw Error(options.reason);
     const proof = await this.proof(task), parent = path.dirname(task.destination);
     const handle = await fs.open(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);

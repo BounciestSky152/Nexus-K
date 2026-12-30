@@ -179,6 +179,8 @@ export interface DownloadTask {
   totalBytes?: number;
   transferRate?: string;
   coverUrl?: string; // Store box art for the queued product, for the queue list.
+  /** Store wide art, for Home's spotlight while the game installs. */
+  heroUrl?: string;
   /** The backend's stage: preparing, reading the package, downloading and extracting, finalizing. */
   stage?: DownloadStage;
   bytesPerSecond?: number;

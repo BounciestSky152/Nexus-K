@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Installs on Home, in colour.** A game that's installing now shows its own Store art across Home's spotlight instead of a blurred glow and a floating cover. The art starts in black and white and turns to colour from left to right as the download goes; its tile in the row does the same, and the percentage leads the line under the title.
 - **Install Queue, rounded.** Waiting and finished installs now match the rounded style: rounded cards and covers, round icon buttons, pill-shaped status tags, rounded progress bars and logs.
 - **No more "PC" tags.** Store cards no longer label every game "PC"; everything there is a PC game. Only a game that can't be installed is tagged, with a new amber Unsupported pill (games whose support isn't known yet keep a small ? tag).
 - **Installs on Home.** While a game is installing, it becomes the most recent game on Home: it leads the row and takes the spotlight, and its box art fills with colour as the install goes, with the percentage and a progress bar along the bottom. The bar shows only while the install is actually running; paused and waiting installs leave Home as it was.

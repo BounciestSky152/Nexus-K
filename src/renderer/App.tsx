@@ -511,21 +511,12 @@ export function homeSpots(games: readonly Game[], downloads: readonly DownloadTa
   return [...installing, ...games.filter(item => item !== game).map(item => ({ id: item.id, title: item.title, game: item }))].slice(0, limit);
 }
 
-/** Game art. While the game installs, it fills with colour from left to right as the install goes, the part still
- * to come stays grey, and the percentage and its bar run along the bottom of the art. */
-function InstallArt({ sources, title, task, label = true }: { sources: (string | undefined)[]; title: string; task?: DownloadTask; label?: boolean }) {
-  const art = <GameArt sources={sources} title={title} kind="poster" />;
-  if (!task) return art;
-  const percent = task.progress === null ? undefined : Math.max(0, Math.min(100, task.progress));
-  return <>
-    {art}
-    <span className="hm-install-veil" style={{ '--done': `${percent ?? 0}%` } as CSSProperties}><GameArt sources={sources} title={title} kind="poster" /></span>
-    <span className={`hm-install${percent === undefined ? ' indeterminate' : ''}`} role="progressbar" aria-label={`${title}: install progress`} aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={percent === undefined ? undefined : Math.floor(percent)}>
-      {label ? <b>{percent === undefined ? 'Starting' : `${Math.floor(percent)}%`}</b> : null}
-      <span className="hm-install-bar"><i style={percent === undefined ? undefined : { width: `${percent}%` }} /></span>
-    </span>
-  </>;
+/** How far an install has got, 0-100; 0 until it reports progress. */
+const installDone = (task: DownloadTask) => task.progress === null ? 0 : Math.max(0, Math.min(100, task.progress));
+
+/** A copy of the art laid over it, in black and white where the install has yet to reach, so colour fills in from the left. */
+function InstallFill({ task, children }: { task: DownloadTask; children: ReactNode }) {
+  return <span className="hm-bw" style={{ '--done': `${installDone(task)}%` } as CSSProperties}>{children}</span>;
 }
 
 export function HomePage({ data, go, action, openProduct, openGame }: {
@@ -551,12 +542,12 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
   };
   const open = (game: Game) => openGame ? openGame(game.id) : go('library');
   // Wide Store art first; a small package logo is never stretched across the stage. Box art alone is
-  // blurred into a backdrop and shown sharp beside the title instead.
-  const art = featured ? [featured.heroUrl, featured.coverUrl] : task ? [task.coverUrl] : [];
+  // blurred into a backdrop and shown sharp beside the title instead. A game that's installing always
+  // shows its own art across the stage, black and white until the install reaches it.
+  const art = task ? [featured?.heroUrl, task.heroUrl, featured?.coverUrl, task.coverUrl] : featured ? [featured.heroUrl, featured.coverUrl] : [];
   const artTitle = spot?.title ?? 'Nexus K';
-  // An install always shows its box art beside the title, with the progress on it.
-  const box = task ? featured?.coverUrl ?? task.coverUrl : featured && !featured.heroUrl ? featured.coverUrl : undefined;
-  const blurred = Boolean(box && !featured?.heroUrl);
+  const box = !task && featured && !featured.heroUrl ? featured.coverUrl : undefined;
+  const percent = task && task.progress !== null ? Math.floor(installDone(task)) : undefined;
   const state = featured?.installState === 'ready' ? 'Ready' : featured?.installState === 'incomplete' ? 'Incomplete' : 'Imported';
   const eta = task ? etaSeconds(task) : undefined;
   const rate = task ? task.bytesPerSecond ? formatRate(task.bytesPerSecond) : task.transferRate : undefined;
@@ -566,17 +557,25 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
     : 'Import an existing Xodus installation, or install a game you own from the Store.';
 
   return <main className="page home-page">
-    <section className={`hm-stage${blurred ? ' box-art' : ''}${spot ? '' : ' welcome'}`} aria-label={spot ? `Featured: ${spot.title}` : 'Welcome'}>
-      <div className="hm-stage-glow" aria-hidden="true"><GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
-      <div className="hm-stage-art" aria-hidden="true"><GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
+    <section className={`hm-stage${box ? ' box-art' : ''}${spot ? '' : ' welcome'}`} aria-label={spot ? `Featured: ${spot.title}` : 'Welcome'}>
+      <div className="hm-stage-glow" aria-hidden="true" style={task ? { '--hm-glow-gray': 1 - installDone(task) / 100 } as CSSProperties : undefined}>
+        <GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} />
+      </div>
+      <div className="hm-stage-art" aria-hidden="true">
+        <GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} />
+        {task ? <InstallFill key={`${spot.id}-bw`} task={task}><GameArt sources={art} title={artTitle} kind="wide" label={false} /></InstallFill> : null}
+      </div>
       <div className="hm-stage-copy">
         <div className="hm-spot" key={spot?.id}>
           <span className="overline">{overline}</span>
           <h1 className="hm-title">{spot?.title ?? 'Your PC games, brought together.'}</h1>
-          {task ? rate || eta !== undefined ? <div className="hm-meta">
+          {task ? <div className="hm-meta">
+            <span className="hm-state installing" role="progressbar" aria-label={`${spot.title}: install progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              {percent === undefined ? 'Starting' : `${percent}%`}
+            </span>
             {rate ? <span>{rate}</span> : null}
             {eta !== undefined ? <span>{formatDuration(eta)} left</span> : null}
-          </div> : null : featured ? <div className="hm-meta">
+          </div> : featured ? <div className="hm-meta">
             <span className={`hm-state ${featured.installState}`}>{featured.installState === 'ready' ? <Check /> : <CircleAlert />}{state}</span>
             <span>{featured.publisher ?? (featured.storeId ? 'Microsoft Store' : 'Local import')}</span>
             {launchOptions?.cloudSaves ? <span><Cloud />Cloud saves</span> : null}
@@ -594,11 +593,12 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
           </div>
         </div>
       </div>
-      {spot && (box || task) ? <div className={`hm-stage-box${task ? ' installing' : ''}`} key={spot.id} aria-hidden={task ? undefined : true}><InstallArt sources={[box]} title={spot.title} task={task} /></div> : null}
+      {box && spot ? <div className="hm-stage-box" key={spot.id} aria-hidden="true"><GameArt sources={[box]} title={spot.title} kind="poster" /></div> : null}
       {spots.length > 1 ? <div className="hm-rail" role="group" aria-label="Recent games">
         {spots.map((item) => <button key={item.id} className={`hm-rail-tile${item.id === spot?.id ? ' selected' : ''}`} aria-pressed={item.id === spot?.id}
           aria-label={item.task ? `${item.title}, installing` : item.title} title={item.title} data-gamepad-key={`home-jump:${item.id}`} onFocus={() => choose(item)} onClick={() => choose(item, true)}>
-          <InstallArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task?.coverUrl]} title={item.title} task={item.task} label={false} />
+          <GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task?.coverUrl]} title={item.title} kind="poster" />
+          {item.task ? <InstallFill task={item.task}><GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task.coverUrl]} title={item.title} kind="poster" /></InstallFill> : null}
         </button>)}
         <button className="hm-rail-more" data-gamepad-key="home-jump:library" onClick={() => go('library')}><LayoutGrid /><span>All games</span></button>
       </div> : null}

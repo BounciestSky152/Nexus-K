@@ -1328,17 +1328,21 @@ function currentMarket(): string {
   return configured.toLowerCase() === 'neutral' ? app.getLocaleCountryCode() || 'US' : configured;
 }
 
-// Fetch real covers and wide art even when an installation has a small logo.
+// Store art for installs: the box art for the queue, and the wide art for Home's spotlight while the game installs.
 async function enrichDownloadCovers(tasks: readonly DownloadTask[], market: string): Promise<void> {
-  const missing = tasks.filter(task => !task.coverUrl && ['queued', 'running', 'paused'].includes(task.status));
+  const missing = tasks.filter(task => (!task.coverUrl || !task.heroUrl) && ['queued', 'running', 'paused'].includes(task.status));
   if (!missing.length) return;
-  const posters = await catalog.posters([...new Set(missing.map(task => task.productId))], market);
+  const artwork = await catalog.artwork([...new Set(missing.map(task => task.productId))], market);
   let changed = false;
   for (const task of missing) {
     const current = store.downloads.find(entry => entry.id === task.id && entry.productId === task.productId);
-    const coverUrl = posters.get(task.productId);
-    if (!current || current.coverUrl || !coverUrl) continue;
-    await store.updateDownload(task.id, { coverUrl });
+    const images = artwork.get(task.productId) ?? artwork.get(task.productId.toUpperCase());
+    if (!current || !images) continue;
+    const patch: Partial<DownloadTask> = {};
+    if (!current.coverUrl && images.coverUrl) patch.coverUrl = images.coverUrl;
+    if (!current.heroUrl && images.heroUrl) patch.heroUrl = images.heroUrl;
+    if (!patch.coverUrl && !patch.heroUrl) continue;
+    await store.updateDownload(task.id, patch);
     changed = true;
   }
   if (changed) emitSnapshot();

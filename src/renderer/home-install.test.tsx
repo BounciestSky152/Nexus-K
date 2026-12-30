@@ -23,21 +23,27 @@ describe('Home while a game installs', () => {
     for (const status of ['paused', 'queued', 'complete'] as const) expect(homeSpots(data.games, [{ ...running, status }])[0].game).toBe(data.games[0]);
   });
 
-  it('shows the install on its art in the spotlight, with its percentage, and drops it when the install pauses', () => {
+  it('shows the game\'s own art across the spotlight, black and white until the install reaches it, and stops when it pauses', () => {
     const data = demoSnapshot();
     const running = data.downloads.find(task => task.status === 'running')!;
+    running.coverUrl = 'https://example.test/box.jpg'; running.heroUrl = 'https://example.test/wide.jpg';
     const html = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
     const stage = html.slice(html.indexOf('<section class="hm-stage'), html.indexOf('</section>'));
     expect(stage).toContain('Installing now');
     expect(stage).toContain(running.title);
     expect(stage).toContain(`aria-valuenow="${Math.floor(running.progress!)}"`);
-    expect(stage).toContain(`<b>${Math.floor(running.progress!)}%</b>`);
-    expect(stage).toContain(`--done:${running.progress}%`);
+    expect(stage).toContain(`>${Math.floor(running.progress!)}%</span>`);
+    // The wide art fills the stage, with a black-and-white copy over the part still to come; no floating box or blurred backdrop.
+    const art = stage.slice(stage.indexOf('<div class="hm-stage-art"'), stage.indexOf('<div class="hm-stage-copy"'));
+    expect(art).toContain('src="https://example.test/wide.jpg"');
+    expect(art).toContain(`class="hm-bw" style="--done:${running.progress}%"`);
+    expect(stage).not.toContain('hm-stage-box');
+    expect(stage).not.toContain('box-art');
     expect(stage).toContain('See install');
 
     running.status = 'paused';
     const paused = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
-    expect(paused).not.toContain('hm-install');
+    expect(paused).not.toContain('hm-bw');
     expect(paused).not.toContain('Installing now');
     expect(paused).toContain('Jump back in');
   });

@@ -66,7 +66,7 @@ export function demoSnapshot(versions: DemoVersions = { launcher: '0.0.0', backe
       prerequisites: { gh: true, authenticated: true, tar: true, sha512sum: true },
     },
     games: structuredClone([...demoGames.slice(1, 2), ...demoGames.slice(0, 1), ...demoGames.slice(2)]).map((game) => ({ ...game, ...(game.storeId ? artwork.get(game.storeId) : undefined) })),
-    downloads: structuredClone(demoDownloads).map((task) => ({ ...task, coverUrl: task.productId ? artwork.get(task.productId)?.coverUrl : undefined })),
+    downloads: structuredClone(demoDownloads).map((task) => ({ ...task, coverUrl: task.productId ? artwork.get(task.productId)?.coverUrl : undefined, heroUrl: task.productId ? artwork.get(task.productId)?.heroUrl : undefined })),
     settings: { installRoot: '/home/demo/Games/Xodus Nexus', market: 'US', parallelDownloads: 4, winePath: '', externalXodusRoot: '', runtimeRoot: '', verboseLogs: false, firstRunCompleted: true },
     auth: { running: false, stored: true, username: 'sample@example.test', gamertag: 'NexusPlayer',
       subscription: { status: 'active', productIds: ['CFQ7TTC0KGQ8'], checkedAt: new Date().toISOString() },

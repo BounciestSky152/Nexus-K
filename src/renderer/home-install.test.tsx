@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { HomePage, homeSpots } from './App';
+import { demoSnapshot } from '../shared/demo-data';
+
+describe('Home while a game installs', () => {
+  it('puts a running install first, as the most recent game, and only while it runs', () => {
+    const data = demoSnapshot();
+    const running = data.downloads.find(task => task.status === 'running')!;
+    const spots = homeSpots(data.games, data.downloads);
+    expect(spots[0]).toMatchObject({ id: `install:${running.id}`, title: running.title, task: running });
+    expect(spots[0].game).toBeUndefined();
+    expect(spots.slice(1).map(spot => spot.game?.id)).toEqual(data.games.slice(0, 7).map(game => game.id));
+
+    // An update of a library game puts that game first, once, with the install on it.
+    const game = data.games[3];
+    const update = { ...running, id: 'update-1', kind: 'update' as const, gameId: game.id, title: game.title };
+    const updating = homeSpots(data.games, [update]);
+    expect(updating[0]).toMatchObject({ id: game.id, game, task: update });
+    expect(updating.filter(spot => spot.id === game.id)).toHaveLength(1);
+
+    // Paused or waiting installs aren't active: the usual order stays.
+    for (const status of ['paused', 'queued', 'complete'] as const) expect(homeSpots(data.games, [{ ...running, status }])[0].game).toBe(data.games[0]);
+  });
+
+  it('shows the install on its art in the spotlight, with its percentage, and drops it when the install pauses', () => {
+    const data = demoSnapshot();
+    const running = data.downloads.find(task => task.status === 'running')!;
+    const html = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
+    const stage = html.slice(html.indexOf('<section class="hm-stage'), html.indexOf('</section>'));
+    expect(stage).toContain('Installing now');
+    expect(stage).toContain(running.title);
+    expect(stage).toContain(`aria-valuenow="${Math.floor(running.progress!)}"`);
+    expect(stage).toContain(`<b>${Math.floor(running.progress!)}%</b>`);
+    expect(stage).toContain(`--done:${running.progress}%`);
+    expect(stage).toContain('See install');
+
+    running.status = 'paused';
+    const paused = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
+    expect(paused).not.toContain('hm-install');
+    expect(paused).not.toContain('Installing now');
+    expect(paused).toContain('Jump back in');
+  });
+});

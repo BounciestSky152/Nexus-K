@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { PartyStatus, socialReadiness } from './PartyStatus';
 import { storePageState, storeRequested } from './store-pagination';
 import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
@@ -29,8 +29,8 @@ import { GameRemovalContents } from './GameRemovalContents';
 import { GameDetails } from './GameDetails';
 import { DownloadCancelDialog } from './DownloadCancelDialog';
 import { KeyringSetup } from './KeyringSetup';
-import type { DownloadCancelOptions } from '../shared/types';
-import { DownloadHero, queueBadge, queueLine } from './DownloadDetails';
+import type { DownloadCancelOptions, DownloadTask } from '../shared/types';
+import { DownloadHero, etaSeconds, formatDuration, formatRate, queueBadge, queueLine } from './DownloadDetails';
 import { GameArt } from './GameArt';
 import { useFitColumns } from './fit-columns';
 export type { LibraryFilters } from './library-preferences';
@@ -500,65 +500,105 @@ function useGameLaunchOptions(game: Game | undefined, data: AppSnapshot): GameLa
   return options;
 }
 
+/** One entry in Home's recent games: a library game, an install in progress, or both. */
+export interface HomeSpot { id: string; title: string; game?: Game; task?: DownloadTask }
+
+/** Home's recent games, most recent first. A game installing right now (not paused or waiting) counts as the most recent. */
+export function homeSpots(games: readonly Game[], downloads: readonly DownloadTask[], limit = 8): HomeSpot[] {
+  const task = downloads.find(item => item.status === 'running');
+  const game = task ? games.find(item => item.id === task.gameId || Boolean(task.productId && item.storeId === task.productId)) : undefined;
+  const installing: HomeSpot[] = task ? [{ id: game?.id ?? `install:${task.id}`, title: game?.title ?? task.title, game, task }] : [];
+  return [...installing, ...games.filter(item => item !== game).map(item => ({ id: item.id, title: item.title, game: item }))].slice(0, limit);
+}
+
+/** Game art. While the game installs, it fills with colour from left to right as the install goes, the part still
+ * to come stays grey, and the percentage and its bar run along the bottom of the art. */
+function InstallArt({ sources, title, task, label = true }: { sources: (string | undefined)[]; title: string; task?: DownloadTask; label?: boolean }) {
+  const art = <GameArt sources={sources} title={title} kind="poster" />;
+  if (!task) return art;
+  const percent = task.progress === null ? undefined : Math.max(0, Math.min(100, task.progress));
+  return <>
+    {art}
+    <span className="hm-install-veil" style={{ '--done': `${percent ?? 0}%` } as CSSProperties}><GameArt sources={sources} title={title} kind="poster" /></span>
+    <span className={`hm-install${percent === undefined ? ' indeterminate' : ''}`} role="progressbar" aria-label={`${title}: install progress`} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={percent === undefined ? undefined : Math.floor(percent)}>
+      {label ? <b>{percent === undefined ? 'Starting' : `${Math.floor(percent)}%`}</b> : null}
+      <span className="hm-install-bar"><i style={percent === undefined ? undefined : { width: `${percent}%` }} /></span>
+    </span>
+  </>;
+}
+
 export function HomePage({ data, go, action, openProduct, openGame }: {
   data: AppSnapshot; go: (page: Page) => void; action: (fn: () => Promise<unknown>, success?: string) => void; openProduct?: (product: CatalogProduct) => void; openGame?: (id: string) => void;
 }) {
   const recentInstalled = recentlyInstalledGames(data.games, data.downloads);
   const gamePass = useRecentGamePassShelf();
-  // Jump back in: the most recent games; choosing one puts it in the spotlight.
-  const recent = data.games.slice(0, 8);
+  // Jump back in: the most recent games, led by one that's installing; choosing one puts it in the spotlight.
+  const spots = homeSpots(data.games, data.downloads);
   const [pick, setPick] = useState<string>();
-  const featured = recent.find((game) => game.id === pick) ?? recent[0];
-  const canPlay = Boolean(featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
+  const spot = spots.find((item) => item.id === pick) ?? spots[0];
+  const featured = spot?.game, task = spot?.task;
+  const canPlay = Boolean(!task && featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
   const launchOptions = useGameLaunchOptions(featured, data);
   const primary = useRef<HTMLButtonElement>(null);
   const shelf = useRef<HTMLDivElement>(null);
   // As many columns as fit, like the Game Pass row under it, so both rows' cards are the same size.
   const columns = useFitColumns(shelf, 150, [recentInstalled.length > 0]);
-  // Focus (mouse, keyboard or controller) picks a game; clicking the picked game moves on to its Play button.
-  const choose = (game: Game, toPlay = false) => {
-    setPick(game.id);
+  // Focus (mouse, keyboard or controller) picks a game; clicking the picked game moves on to its main button.
+  const choose = (item: HomeSpot, toPlay = false) => {
+    setPick(item.id);
     if (toPlay) requestAnimationFrame(() => primary.current?.focus());
   };
   const open = (game: Game) => openGame ? openGame(game.id) : go('library');
   // Wide Store art first; a small package logo is never stretched across the stage. Box art alone is
   // blurred into a backdrop and shown sharp beside the title instead.
-  const art = featured ? [featured.heroUrl, featured.coverUrl] : [];
-  const artTitle = featured?.title ?? 'Nexus K';
-  const boxOnly = Boolean(featured && !featured.heroUrl && featured.coverUrl);
+  const art = featured ? [featured.heroUrl, featured.coverUrl] : task ? [task.coverUrl] : [];
+  const artTitle = spot?.title ?? 'Nexus K';
+  // An install always shows its box art beside the title, with the progress on it.
+  const box = task ? featured?.coverUrl ?? task.coverUrl : featured && !featured.heroUrl ? featured.coverUrl : undefined;
+  const blurred = Boolean(box && !featured?.heroUrl);
   const state = featured?.installState === 'ready' ? 'Ready' : featured?.installState === 'incomplete' ? 'Incomplete' : 'Imported';
-  const note = featured ? featured.installMessage ?? (canPlay ? undefined : 'Finish setting up Nexus K to play it.')
+  const eta = task ? etaSeconds(task) : undefined;
+  const rate = task ? task.bytesPerSecond ? formatRate(task.bytesPerSecond) : task.transferRate : undefined;
+  const overline = task ? task.kind === 'update' ? 'Updating now' : task.kind === 'content' ? 'Installing add-ons' : 'Installing now'
+    : featured ? featured.installState === 'ready' ? 'Jump back in' : 'Almost ready' : 'Welcome to Nexus K';
+  const note = task ? task.phase : featured ? featured.installMessage ?? (canPlay ? undefined : 'Finish setting up Nexus K to play it.')
     : 'Import an existing Xodus installation, or install a game you own from the Store.';
 
   return <main className="page home-page">
-    <section className={`hm-stage${boxOnly ? ' box-art' : ''}${featured ? '' : ' welcome'}`} aria-label={featured ? `Featured: ${featured.title}` : 'Welcome'}>
-      <div className="hm-stage-glow" aria-hidden="true"><GameArt key={featured?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
-      <div className="hm-stage-art" aria-hidden="true"><GameArt key={featured?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
+    <section className={`hm-stage${blurred ? ' box-art' : ''}${spot ? '' : ' welcome'}`} aria-label={spot ? `Featured: ${spot.title}` : 'Welcome'}>
+      <div className="hm-stage-glow" aria-hidden="true"><GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
+      <div className="hm-stage-art" aria-hidden="true"><GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} /></div>
       <div className="hm-stage-copy">
-        <div className="hm-spot" key={featured?.id}>
-          <span className="overline">{featured ? featured.installState === 'ready' ? 'Jump back in' : 'Almost ready' : 'Welcome to Nexus K'}</span>
-          <h1 className="hm-title">{featured?.title ?? 'Your PC games, brought together.'}</h1>
-          {featured ? <div className="hm-meta">
+        <div className="hm-spot" key={spot?.id}>
+          <span className="overline">{overline}</span>
+          <h1 className="hm-title">{spot?.title ?? 'Your PC games, brought together.'}</h1>
+          {task ? rate || eta !== undefined ? <div className="hm-meta">
+            {rate ? <span>{rate}</span> : null}
+            {eta !== undefined ? <span>{formatDuration(eta)} left</span> : null}
+          </div> : null : featured ? <div className="hm-meta">
             <span className={`hm-state ${featured.installState}`}>{featured.installState === 'ready' ? <Check /> : <CircleAlert />}{state}</span>
             <span>{featured.publisher ?? (featured.storeId ? 'Microsoft Store' : 'Local import')}</span>
             {launchOptions?.cloudSaves ? <span><Cloud />Cloud saves</span> : null}
           </div> : null}
           {note ? <p className="hm-note">{note}</p> : null}
           <div className="button-row">
-            {featured && canPlay
-              ? <button ref={primary} className="primary hm-play" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
-              : <button ref={primary} className="primary hm-play" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
+            {task
+              ? <button ref={primary} className="primary hm-play" onClick={() => go('downloads')}><ArrowDownToLine />See install</button>
+              : featured && canPlay
+                ? <button ref={primary} className="primary hm-play" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
+                : <button ref={primary} className="primary hm-play" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
             {featured
               ? <button className="secondary hm-glass" onClick={() => open(featured)}><Info />Game details</button>
-              : <button className="secondary hm-glass" onClick={() => go('store')}><Store />Browse the Store</button>}
+              : task ? null : <button className="secondary hm-glass" onClick={() => go('store')}><Store />Browse the Store</button>}
           </div>
         </div>
       </div>
-      {boxOnly && featured ? <div className="hm-stage-box" key={featured.id} aria-hidden="true"><GameArt sources={[featured.coverUrl]} title={featured.title} kind="poster" /></div> : null}
-      {recent.length > 1 ? <div className="hm-rail" role="group" aria-label="Recent games">
-        {recent.map((game) => <button key={game.id} className={`hm-rail-tile${game.id === featured?.id ? ' selected' : ''}`} aria-pressed={game.id === featured?.id} aria-label={game.title} title={game.title}
-          data-gamepad-key={`home-jump:${game.id}`} onFocus={() => choose(game)} onClick={() => choose(game, true)}>
-          <GameArt sources={[game.coverUrl, game.coverDataUrl]} title={game.title} kind="poster" />
+      {spot && (box || task) ? <div className={`hm-stage-box${task ? ' installing' : ''}`} key={spot.id} aria-hidden={task ? undefined : true}><InstallArt sources={[box]} title={spot.title} task={task} /></div> : null}
+      {spots.length > 1 ? <div className="hm-rail" role="group" aria-label="Recent games">
+        {spots.map((item) => <button key={item.id} className={`hm-rail-tile${item.id === spot?.id ? ' selected' : ''}`} aria-pressed={item.id === spot?.id}
+          aria-label={item.task ? `${item.title}, installing` : item.title} title={item.title} data-gamepad-key={`home-jump:${item.id}`} onFocus={() => choose(item)} onClick={() => choose(item, true)}>
+          <InstallArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task?.coverUrl]} title={item.title} task={item.task} label={false} />
         </button>)}
         <button className="hm-rail-more" data-gamepad-key="home-jump:library" onClick={() => go('library')}><LayoutGrid /><span>All games</span></button>
       </div> : null}

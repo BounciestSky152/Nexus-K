@@ -83,6 +83,7 @@ it('uses Store box art instead of a package logo and wide artwork for details',(
 
 it('uses wide Store art for the Home stage and never stretches a small package logo',()=>{
   const data=demoSnapshot();
+  data.downloads=[]; // A running install would take the stage.
   data.games=[{...data.games[0],coverDataUrl:'data:image/png;base64,SMALLLOGO',coverUrl:'https://store-images.s-microsoft.com/box',heroUrl:'https://store-images.s-microsoft.com/hero'}];
   const stage=()=>{const html=renderToStaticMarkup(<HomePage data={data} go={()=>{}} action={()=>{}} />);return html.slice(html.indexOf('<div class="hm-stage-art"'),html.indexOf('<div class="hm-stage-copy"'));};
   expect(stage()).toContain('src="https://store-images.s-microsoft.com/hero"');

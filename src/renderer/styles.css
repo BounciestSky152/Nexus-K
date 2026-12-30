@@ -201,6 +201,17 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-meta svg { width: 16px; height: 16px; }
 .hm-state.ready { color: var(--green-hover); font-weight: 650; }
 .hm-state.incomplete { color: #e1b653; font-weight: 650; }
+/* An install in progress, on its art: the art fills with colour as it installs, the rest stays grey, and the
+   percentage and its bar run along the bottom. Only while the install runs. */
+.hm-install-veil { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--done)); filter: grayscale(1) brightness(.42); transition: clip-path .4s ease; }
+.hm-install-veil > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-install { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 9px; padding: 34px 16px 16px; background: linear-gradient(180deg, transparent, rgba(0,0,0,.74)); color: #fff; text-align: left; }
+.hm-install b { font-size: 30px; font-weight: 760; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: 0 1px 12px rgba(0,0,0,.45); }
+.hm-install-bar { position: relative; display: block; height: 6px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.24); }
+.hm-install-bar > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--green); box-shadow: 0 0 12px rgba(var(--accent-rgb), .7); transition: width .4s ease; }
+.hm-install.indeterminate .hm-install-bar > i { width: 28%; animation: indeterminate 1.4s ease-in-out infinite; }
+.hm-rail-tile .hm-install { gap: 0; padding: 18px 9px 9px; }
+.hm-rail-tile .hm-install-bar { height: 4px; }
 .hm-note { margin: 0; max-width: 520px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .hm-stage .button-row { gap: 12px; margin-top: 8px; }
 .hm-stage button.hm-play { min-height: 52px; padding: 0 38px; font-size: 16px; }
@@ -212,14 +223,14 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 /* Box art only: blurred into the backdrop, and shown sharp beside the title. */
 .hm-stage.box-art .hm-stage-art > * { filter: blur(36px) saturate(1.3) brightness(.85); transform: scale(1.25); animation: none; }
 .hm-stage-box { position: absolute; right: calc(var(--hm-pad-x) + 2%); bottom: calc(var(--hm-tile) + 92px); width: clamp(170px, 19vw, 270px); aspect-ratio: 1; overflow: hidden; border-radius: 20px; box-shadow: 0 30px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); animation: hm-art-in .3s ease both; }
-.hm-stage-box > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-stage-box > :first-child { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* Recent games: the chosen one grows and gets the accent ring; the stage follows it. */
 /* Room inside the scroller for the chosen tile to grow and for the shadows, so none of it is cut off. */
 .hm-rail { display: flex; align-items: flex-end; gap: 14px; margin: 12px -22px -28px; padding: 22px 22px 28px; overflow-x: auto; scrollbar-width: none; }
 .hm-rail-tile, .hm-rail-more { flex: none; width: var(--hm-tile); aspect-ratio: 1; padding: 0; border-radius: 16px; cursor: pointer; }
-.hm-rail-tile { overflow: hidden; border: 0; background: #24282e; box-shadow: 0 8px 18px rgba(0,0,0,.3); outline: 3px solid transparent; outline-offset: 3px; transform-origin: 50% 100%;
+.hm-rail-tile { position: relative; overflow: hidden; border: 0; background: #24282e; box-shadow: 0 8px 18px rgba(0,0,0,.3); outline: 3px solid transparent; outline-offset: 3px; transform-origin: 50% 100%;
   transition: transform .12s cubic-bezier(.2,.7,.2,1), outline-color .12s, box-shadow .12s; }
-.hm-rail-tile > * { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-rail-tile > :first-child { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hm-rail-tile:hover { transform: translateY(-4px); }
 .hm-rail-tile.selected { transform: scale(1.1); outline-color: var(--green); box-shadow: 0 10px 20px rgba(0,0,0,.42); }
 .hm-rail-tile:focus-visible { outline-color: #fff; }
@@ -262,7 +273,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 :root[data-theme="light"] .hm-rail-more { border-color: rgba(15,23,42,.14); background: rgba(255,255,255,.62); }
 :root[data-theme="light"] .hm-rail-more:hover { background: #fff; }
 @media (max-width: 1100px) { .hm-stage-copy { max-width: min(680px, 74%); } }
-@media (prefers-reduced-motion: reduce) { .hm-stage-art > *, .hm-spot, .hm-stage-box { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hm-stage-art > *, .hm-spot, .hm-stage-box, .hm-install.indeterminate .hm-install-bar > i { animation: none; } }
 /* Generated artwork for games without Store art: a colour wash taken from the title. */
 .art-fallback { position: relative; display: block; overflow: hidden; container-type: inline-size; background: radial-gradient(120% 90% at 18% 12%, hsl(var(--art-hue) 70% 56% / .75), transparent 58%), radial-gradient(90% 90% at 92% 96%, hsl(calc(var(--art-hue) + 48) 72% 48% / .62), transparent 62%), linear-gradient(140deg, hsl(var(--art-hue) 42% 24%), hsl(calc(var(--art-hue) + 28) 38% 11%)); }
 .art-fallback::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px); }

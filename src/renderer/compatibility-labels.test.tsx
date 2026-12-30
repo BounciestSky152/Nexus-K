@@ -6,6 +6,7 @@ import { HomePage, LibraryPage } from './App';
 describe('EAC presentation', () => {
   it('does not turn EAC detection or a legacy route into an offline-only claim', () => {
     const data = demoSnapshot();
+    data.downloads = []; // A running install would take Home's stage.
     // Exercise existing profiles too, not just the refreshed demo fixture.
     Object.assign(data.games[0], { launchSupport: 'offline-only-eac',
       launchBlockReason: 'Easy Anti-Cheat detected. Only offline play is supported.' });

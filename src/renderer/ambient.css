@@ -5,6 +5,10 @@
 :root[data-theme="light"] .app-background { background: #eef0f3; }
 /* Light text needs a light page: keep at least half of the light veil. */
 :root[data-theme="light"] .app-background::after { background: rgb(244 246 249 / max(var(--bg-dim, .55), .5)); }
+/* Home: the game's art is the star, so a custom background stays in the background. */
+.app-background::after { transition: background-color .3s ease; }
+:root:has(.home-page) .app-background::after { background: rgba(8, 10, 13, max(var(--bg-dim, .55), .72)); }
+:root[data-theme="light"]:has(.home-page) .app-background::after { background: rgb(244 246 249 / max(var(--bg-dim, .55), .78)); }
 .app-background .ambient { position: absolute; inset: -20%; }
 
 .ambient-aurora { background:

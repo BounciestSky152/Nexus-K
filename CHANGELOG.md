@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Home art, front and centre.** The featured game's art is now solid, and with its blurred colours it fills Home's whole first screen, in both the normal and Handheld layouts. A custom background no longer shows through it. The art blends into the background only below the part of the page you see without scrolling, and on Home the background is dimmed further so it stays in the background.
 - **Installs on Home, in colour.** A game that's installing now shows its own Store art across Home's spotlight instead of a blurred glow and a floating cover. The art starts in black and white and turns to colour from left to right as the download goes; its tile in the row does the same, and the percentage leads the line under the title.
 - **Install Queue, rounded.** Waiting and finished installs now match the rounded style: rounded cards and covers, round icon buttons, pill-shaped status tags, rounded progress bars and logs.
 - **No more "PC" tags.** Store cards no longer label every game "PC"; everything there is a PC game. Only a game that can't be installed is tagged, with a new amber Unsupported pill (games whose support isn't known yet keep a small ? tag).

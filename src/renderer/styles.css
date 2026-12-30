@@ -178,17 +178,23 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 
 /* Home: a full-bleed spotlight on the chosen recent game, its art fading into the page, a rail of recent
    games under it, then glance cards and one-row shelves. */
-.home-page { max-width: none; overflow-x: clip; }
-.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(84px, 6.4vw, 112px); position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: clamp(480px, 68vh, 700px);
+.home-page { max-width: none; overflow-x: clip; position: relative; isolation: isolate;
+  /* The first screen's height. Home's art stays solid down to here and blends into the background only below it. */
+  --hm-fold: calc(100vh - 62px); --hm-tail: 34vh; --hm-base: var(--canvas); }
+.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(84px, 6.4vw, 112px); position: relative; display: flex; flex-direction: column; min-height: clamp(480px, 68vh, 700px);
   margin: calc(var(--hm-pad-top) * -1) calc(var(--hm-pad-x) * -1) 0; padding: var(--hm-pad-top) var(--hm-pad-x) 26px; }
-.hm-stage-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-  mask-image: linear-gradient(90deg, rgba(0,0,0,.14) 0%, rgba(0,0,0,.5) 30%, #000 62%), linear-gradient(180deg, #000 0%, #000 44%, transparent 97%); mask-composite: intersect; }
-.hm-stage-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,12,15,.5), transparent 58%); }
+/* The art is solid; it melts into the glow below it, which stays solid to the end of the first screen. */
+.hm-stage-art { position: absolute; top: 0; left: 0; right: 0; height: max(100%, var(--hm-fold)); z-index: -1; overflow: hidden; pointer-events: none;
+  mask-image: linear-gradient(180deg, #000 0%, #000 56%, transparent 100%); }
+.hm-stage-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,14,17,.74) 0%, rgba(12,14,17,.46) 32%, rgba(12,14,17,.1) 60%, transparent 74%); }
 :is(.hm-stage-glow, .hm-stage-art) > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 66% 24%; }
 .hm-stage-art > * { animation: hm-art-in .3s ease both; }
 @keyframes hm-art-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
 /* The art's colours, blurred into a glow that reaches past the stage. */
-.hm-stage-glow { position: absolute; inset: 0 0 -30%; z-index: -2; pointer-events: none; filter: blur(70px) saturate(1.5) grayscale(var(--hm-glow-gray, 0)); opacity: .34; mask-image: radial-gradient(75% 70% at 68% 38%, #000 30%, transparent 78%); }
+/* The game's colours, blurred, on a solid base: custom backgrounds only show once the page is scrolled. */
+.hm-stage-glow { position: absolute; top: 0; left: 0; right: 0; height: calc(max(100%, var(--hm-fold)) + var(--hm-tail)); z-index: -2; overflow: hidden; pointer-events: none;
+  background: var(--hm-base); mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - var(--hm-tail)), transparent 100%); }
+.hm-stage-glow > * { filter: blur(70px) saturate(1.5) grayscale(var(--hm-glow-gray, 0)); opacity: .42; transform: scale(1.15); }
 .hm-stage-copy { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; max-width: min(680px, 60%); }
 .hm-spot { display: grid; justify-items: start; gap: 14px; animation: hm-copy-in .24s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes hm-copy-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -255,9 +261,9 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-footnote svg { flex: none; width: 15px; height: 15px; }
 :root[data-theme="light"] .hm-card-art, :root[data-theme="light"] .home-gamepass .poster-card :is(.game-cover, .cover-placeholder), :root[data-theme="light"] .hm-rail-tile { background: #d7dade; }
 /* Light: the art fades out sooner behind the dark text, and the stage's text and buttons follow the theme. */
-:root[data-theme="light"] .hm-stage-art { mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.16) 34%, #000 66%), linear-gradient(180deg, #000 0%, #000 42%, transparent 96%); }
+:root[data-theme="light"] .hm-stage-art { mask-image: linear-gradient(90deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,.42) 34%, #000 66%), linear-gradient(180deg, #000 0%, #000 54%, transparent 100%); mask-composite: intersect; }
 :root[data-theme="light"] .hm-stage-art::after { display: none; }
-:root[data-theme="light"] .hm-stage-glow { opacity: .24; }
+:root[data-theme="light"] .hm-stage-glow > * { opacity: .3; }
 :root[data-theme="light"] .hm-meta { color: rgba(20,23,27,.78); }
 :root[data-theme="light"] :is(.hm-state.ready, .home-page .hm-stage .overline) { color: var(--accent-text, #2f7d1f); }
 :root[data-theme="light"] .hm-state.incomplete { color: #9a6b00; }

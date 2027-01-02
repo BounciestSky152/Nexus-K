@@ -1,0 +1,133 @@
+/* Settings: the section list on the left; on the right, a status card at the top of each section and
+   then titled groups of rows. Every row reads the same way (what it is on the left, its control on
+   the right), so a section scans top to bottom without hunting. Works in both themes and over a
+   background, where the cards follow Panel opacity. */
+.settings-page { --set-card: #202328; --set-raised: #272b31; --set-line: rgba(255, 255, 255, .075); --set-icon: rgba(255, 255, 255, .065); --set-input: #16181b;
+  max-width: 1320px; padding-top: 26px; }
+:root[data-theme="light"] .settings-page { --set-card: #f0f1f3; --set-raised: #ffffff; --set-line: rgba(20, 24, 31, .085); --set-icon: rgba(20, 24, 31, .06); --set-input: #ffffff; }
+:root[data-background] .settings-page { --set-card: color-mix(in srgb, #202328 calc(var(--panel-opacity, 1) * 100%), transparent); --set-raised: color-mix(in srgb, #272b31 calc(max(var(--panel-opacity, 1), .8) * 100%), transparent); }
+:root[data-theme="light"][data-background] .settings-page { --set-card: color-mix(in srgb, #f0f1f3 calc(var(--panel-opacity, 1) * 100%), transparent); --set-raised: color-mix(in srgb, #ffffff calc(max(var(--panel-opacity, 1), .8) * 100%), transparent); }
+
+/* The section list. */
+.settings-page .settings-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 44px; }
+.settings-page .settings-nav { top: 0; gap: 2px; }
+.settings-title { margin: 0 0 16px 14px; font-size: 30px; font-weight: 700; letter-spacing: -.035em; }
+.settings-page .settings-nav button { min-height: 44px; border-radius: 10px; font-size: 14px; }
+.settings-page .settings-nav button[aria-current] { background: var(--set-raised); box-shadow: 0 1px 0 var(--set-line) inset, 0 6px 16px rgba(0, 0, 0, .18); }
+.settings-page .settings-nav button[aria-current] > svg { color: var(--accent-text, var(--green-hover)); }
+:root[data-theme="light"] .settings-page .settings-nav button[aria-current] { box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+:root[data-background] .settings-page .settings-nav { padding: 10px 6px 6px; border-radius: 16px; }
+
+/* One section at a time, at a comfortable reading width. */
+.settings-page .settings-panes { min-width: 0; max-width: 920px; }
+.settings-page .settings-pane:not([hidden]) { display: grid; gap: 26px; }
+.settings-page .settings-pane-header { margin: 8px 0 -4px 4px; }
+.settings-page .settings-pane-header h2 { margin: 0 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -.03em; }
+.settings-page .settings-pane-header p { font-size: 13.5px; }
+.set-stack { display: grid; gap: 26px; min-width: 0; }
+.settings-page .account-options { margin: 0; gap: 26px; }
+
+/* The status card at the top of a section. */
+.set-hero { position: relative; display: grid; gap: 18px; padding: 24px 26px; border: 1px solid var(--set-line); border-radius: 18px; overflow: hidden;
+  background: radial-gradient(120% 160% at 0% 0%, rgba(var(--accent-rgb), .2), transparent 52%), var(--set-card); }
+.set-hero-head { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.set-hero-icon { width: 56px; height: 56px; flex: none; display: grid; place-items: center; border-radius: 16px; background: rgba(var(--accent-rgb), .18); color: var(--accent-text, var(--green-hover)); }
+.set-hero-icon > svg { width: 28px; height: 28px; }
+.set-hero-icon:has(.account-avatar) { width: auto; height: auto; background: none; }
+.set-hero-icon .account-avatar.large { width: 58px; height: 58px; }
+.set-hero-text { min-width: 0; flex: 1; }
+.set-overline { display: block; color: var(--accent-text, var(--green-hover)); font-size: 11px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+.set-hero-text h2 { margin: 3px 0 4px; font-size: 25px; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.set-hero-text p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.set-hero-head > .status-label { align-self: flex-start; flex: none; }
+.set-hero .button-row { margin: 0; gap: 10px; }
+.set-hero .alert, .set-hero .account-note { margin: 0; }
+.set-hero .progress-track { margin: 0; }
+.set-hero-phase, .set-hero .runtime-phase { margin: 0; color: var(--muted); font-size: 13px; }
+.set-hero .passkey-sign-in-notice { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
+.set-hero .build-log { margin: 0; }
+.settings-page kbd { display: inline-block; padding: 1px 9px; border-radius: 7px; border: 1px solid var(--set-line); background: var(--set-icon); color: inherit; font: inherit; font-weight: 700; box-shadow: 0 2px 0 var(--set-line); }
+
+/* Groups of rows. */
+.set-group { min-width: 0; }
+.set-group-title { margin: 0 0 10px 6px; color: var(--muted); font-size: 13px; font-weight: 650; letter-spacing: .01em; }
+.set-group-body { border: 1px solid var(--set-line); border-radius: 16px; background: var(--set-card); overflow: hidden; }
+.set-group-body > * + * { border-top: 1px solid var(--set-line); }
+.set-group-note { margin: 9px 6px 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
+
+.set-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; min-height: 70px; padding: 16px 20px; }
+.set-row:not(:has(> .set-row-icon)) { grid-template-columns: minmax(0, 1fr) auto; }
+.set-row-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: var(--set-icon); color: var(--muted); }
+.set-row-icon svg { width: 19px; height: 19px; }
+.set-row-text { min-width: 0; }
+.set-row-text > strong { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.set-row-text > small { display: block; max-width: 640px; margin-top: 3px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.set-row-text > small a { color: var(--accent-text, var(--green-hover)); }
+.set-row-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.set-row.stack .set-row-icon { align-self: start; }
+.set-row.stack .set-row-control { grid-column: 1 / -1; justify-content: flex-start; }
+.set-row.stack:has(> .set-row-icon) .set-row-control { grid-column: 2 / -1; }
+.set-row.stack > :only-child { grid-column: 1 / -1; min-width: 0; }
+.set-row-control > button.primary, .set-row-control > button.secondary, .set-row-control > .button-row > button { min-height: 36px; }
+.set-row-status { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 20px; font-size: 12.5px; line-height: 1.5; }
+.set-row-status svg { width: 16px; height: 16px; flex: none; }
+
+/* Controls. */
+.settings-page .set-row .filter-pills { background: var(--set-icon); }
+.settings-page input.set-switch { width: 46px; height: 26px; border-radius: 13px; }
+.settings-page input.set-switch::before { top: 5px; left: 5px; width: 14px; height: 14px; }
+.settings-page input.set-switch:checked::before { transform: translateX(20px); }
+.set-slider { display: inline-flex; align-items: center; gap: 12px; }
+.set-slider input[type="range"] { width: min(220px, 40vw); accent-color: var(--green); }
+.set-slider output { min-width: 42px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.set-number { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.set-number input { width: 96px; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--set-input); color: inherit; font-size: 14px; text-align: right; outline: 0; }
+.set-number.wide input { width: 110px; text-align: left; }
+.set-number input:focus, .set-path input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2); }
+.set-path { display: flex; width: 100%; min-width: 0; }
+.set-path input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-right: 0; border-radius: 10px 0 0 10px; background: var(--set-input); color: inherit; font-size: 13px; outline: 0; }
+.set-path button { width: 46px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 0 10px 10px 0; background: var(--set-icon); color: inherit; cursor: pointer; }
+.set-path button:hover { background: var(--surface-hover); }
+.set-path button svg { width: 18px; height: 18px; }
+.set-row .runtime-channel { width: 100%; margin: 0; gap: 10px; }
+.set-row .runtime-channel-option { padding: 12px 14px; border-radius: 12px; }
+.set-row .overlay-command { width: 100%; }
+.set-row .overlay-command code { border-radius: 10px; background: var(--set-input); border: 1px solid var(--line); }
+.set-row .accent-swatches { margin: 0; }
+.set-row .meta-grid { border-radius: 10px; overflow: hidden; }
+.set-row .meta-grid div { background: var(--set-input); }
+.set-row .dependency-grid .dependency { border-radius: 10px; }
+.set-row .build-log { width: 100%; margin: 0; }
+.set-row .diagnostic-path { font-size: 12px; }
+.set-row.live-row .live-backgrounds { width: 100%; margin: 0; }
+.set-group-body > .keyring-compact { margin: 0; padding: 16px 20px; border: 0; border-radius: 0; background: transparent; }
+.set-group-body > .keyring-compact .keyring-status strong { font-size: 14px; }
+.set-group-body > .keyring-compact .keyring-status small { font-size: 12.5px; }
+
+/* Unsaved changes: one bar for every typed-in setting, at the bottom of the window. */
+.set-savebar { position: sticky; bottom: 18px; z-index: 5; display: flex; align-items: center; gap: 10px; margin-top: 26px; padding: 12px 14px 12px 20px;
+  border: 1px solid var(--set-line); border-radius: 16px; background: var(--set-raised); box-shadow: 0 18px 44px rgba(0, 0, 0, .38); backdrop-filter: blur(18px);
+  animation: set-savebar-in .16s cubic-bezier(.2, .7, .2, 1); }
+.set-savebar > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.set-savebar strong { font-size: 14px; }
+.set-savebar span { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme="light"] .set-savebar { box-shadow: 0 14px 34px rgba(15, 23, 42, .16); }
+@keyframes set-savebar-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .set-savebar { animation: none; } }
+
+@media (max-width: 900px) {
+  .settings-page .settings-layout { grid-template-columns: 1fr; gap: 20px; }
+  .settings-title { width: 100%; margin: 0 0 6px 4px; }
+  .set-row { grid-template-columns: auto minmax(0, 1fr); }
+  .set-row-control { grid-column: 1 / -1; justify-content: flex-start; }
+  .set-row:has(> .set-row-icon) .set-row-control { grid-column: 2 / -1; }
+}
+.set-group-body > .keyring-compact .keyring-status { gap: 16px; }
+.set-group-body > .keyring-compact .keyring-status > svg { box-sizing: border-box; flex-basis: 38px; width: 38px; height: 38px; padding: 9.5px; border-radius: 11px; background: var(--set-icon); color: var(--muted); }
+.set-group-body > .keyring-compact .keyring-problem, .set-group-body > .keyring-compact .keyring-help { margin-left: 54px; }
+@media (max-width: 900px) {
+  /* A switch stays at the end of its row even when other controls move under the text. */
+  .set-row:has(> .set-row-control > input.set-switch:only-child) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .set-row:not(:has(> .set-row-icon)):has(> .set-row-control > input.set-switch:only-child) { grid-template-columns: minmax(0, 1fr) auto; }
+  .set-row:has(> .set-row-control > input.set-switch:only-child) .set-row-control { grid-column: auto; }
+}

@@ -5,6 +5,8 @@ import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
 import { recentlyInstalledGames } from './home-shelves';
 import { NotificationBell, useNotifications } from './Notifications';
 import { AccountOptions } from './AccountOptions';
+import { SettingGroup, SettingHero, SettingRow, Switch } from './SettingsLayout';
+import { Bell, Boxes, FileText, Gauge, Globe, Keyboard, SunMoon, Wine, ZoomIn } from 'lucide-react';
 import { TouchKeyboard } from './TouchKeyboard';
 import { layouts, padCommand, saveLayout, useBattery, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
@@ -243,54 +245,75 @@ export function AppearanceSettings({ settings }: { settings?: Settings } = {}) {
     setBackground({ kind: choice });
   };
   const mainChoices: [typeof mainChoice, string][] = [['none', 'Off'], ['image', 'Image'], ['video', 'Video'], ['live', 'Live backgrounds']];
-  return <section className="settings-card compact appearance-card">
-    <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color and background. Saved on this device.</p></div></div>
-    <h3 className="settings-subheading">Theme</h3>
-    <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
-    <h3 className="settings-subheading">Layout</h3>
-    <FilterPills label="Layout" value={layout} options={layouts} change={saveLayout} />
-    <p className="fine-print">Handheld is built for controllers and touch screens: page tabs along the top that LB and RB switch, a button guide along the bottom, everything sized for a small screen, and an on-screen keyboard for text fields. Auto uses it on a Steam Deck, ROG Ally, Legion Go or other handheld, and in Steam's Gaming Mode. Mouse and keyboard still work.</p>
-    <h3 className="settings-subheading">Interface size</h3>
-    <FilterPills label="Interface size" value={String(scale)} options={interfaceSizes}
-      change={value => { const interfaceScale = Number(value); setScale(interfaceScale); void window.launcher.updateSettings({ interfaceScale }).catch(() => setScale(settings?.interfaceScale ?? 100)); }} />
-    <p className="fine-print">Nexus K already grows with the window on large and high-resolution screens. This makes everything larger or smaller on top of that.</p>
-    <h3 className="settings-subheading">Accent color</h3>
-    <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
-      <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
-        style={{ '--swatch': color } as React.CSSProperties} onClick={() => save({ ...theme, accent })}><i />{label}</button>)}
-      <label role="radio" aria-checked={theme.accent === 'custom'} className={`custom-swatch ${theme.accent === 'custom' ? 'active' : ''}`} title="Pick any color"
-        style={{ '--swatch': theme.customAccent ?? '#65a945' } as React.CSSProperties}>
-        <i />Custom
-        <input type="color" aria-label="Custom accent color" value={theme.customAccent ?? '#65a945'} onChange={event => save({ ...theme, accent: 'custom', customAccent: event.target.value.toLowerCase() })} />
-      </label></div>
-    <div className="background-options">
-      <h3 className="settings-subheading">Background</h3>
-      <FilterPills label="Background" value={mainChoice} options={mainChoices} change={chooseMain} />
-      {mainChoice === 'image' ? <div className="background-row">
+  const saveScale = (value: string) => { const interfaceScale = Number(value); setScale(interfaceScale); void window.launcher.updateSettings({ interfaceScale }).catch(() => setScale(settings?.interfaceScale ?? 100)); };
+  const glassNote = background.kind === 'none'
+    ? 'Lower it to turn menus, cards and the sidebar into frosted glass that blurs whatever is behind them.'
+    : 'Lower it to let more of the background show through menus, cards and the sidebar.';
+  return <div className="set-stack appearance-settings">
+    <SettingGroup title="Look">
+      <SettingRow icon={<SunMoon />} title="Theme" detail="Match system follows your desktop's light or dark setting.">
+        <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
+      </SettingRow>
+      <SettingRow icon={<Palette />} title="Accent color" detail="Buttons, highlights and the selected tile." stack>
+        <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
+          <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
+            style={{ '--swatch': color } as React.CSSProperties} onClick={() => save({ ...theme, accent })}><i />{label}</button>)}
+          <label role="radio" aria-checked={theme.accent === 'custom'} className={`custom-swatch ${theme.accent === 'custom' ? 'active' : ''}`} title="Pick any color"
+            style={{ '--swatch': theme.customAccent ?? '#65a945' } as React.CSSProperties}>
+            <i />Custom
+            <input type="color" aria-label="Custom accent color" value={theme.customAccent ?? '#65a945'} onChange={event => save({ ...theme, accent: 'custom', customAccent: event.target.value.toLowerCase() })} />
+          </label></div>
+      </SettingRow>
+    </SettingGroup>
+    <SettingGroup title="Layout and size">
+      <SettingRow icon={<LayoutGrid />} title="Layout" detail="Handheld is built for controllers and touch screens: page tabs that LB and RB switch, a button guide along the bottom and an on-screen keyboard. Auto uses it on a Steam Deck, ROG Ally, Legion Go or other handheld, and in Steam's Gaming Mode.">
+        <FilterPills label="Layout" value={layout} options={layouts} change={saveLayout} />
+      </SettingRow>
+      <SettingRow icon={<ZoomIn />} title="Interface size" detail="Nexus K already grows with the window on large and high-resolution screens. This makes everything larger or smaller on top of that." stack>
+        <FilterPills label="Interface size" value={String(scale)} options={interfaceSizes} change={saveScale} />
+      </SettingRow>
+    </SettingGroup>
+    <SettingGroup title="Background" className="background-options">
+      <SettingRow icon={<ImageIcon />} title="Wallpaper" detail="An image, a video or a live background behind the whole launcher." stack>
+        <FilterPills label="Background" value={mainChoice} options={mainChoices} change={chooseMain} />
+      </SettingRow>
+      {mainChoice === 'image' ? <SettingRow title={background.image ? 'Your image' : 'Choose an image'} detail="PNG, JPEG, WebP or GIF. Nexus K keeps its own copy.">
         <button className="secondary" disabled={importing} onClick={() => void importMedia('image')}>{importing ? <LoaderCircle className="spin" /> : <ImageIcon />}{background.image ? 'Replace image' : 'Import image'}</button>
         {background.image ? <button className="secondary" onClick={() => void removeMedia('image')}><Trash2 />Remove image</button> : null}
+      </SettingRow> : null}
+      {mainChoice === 'video' ? <>
+        <SettingRow title={background.video ? 'Your video' : 'Choose a video'} detail="It loops behind the launcher and pauses while a game runs.">
+          <button className="secondary" disabled={importing} onClick={() => void importMedia('video')}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
+          {background.video ? <button className="secondary" onClick={() => void removeMedia('video')}><Trash2 />Remove video</button> : null}
+        </SettingRow>
+        {background.video ? <SettingRow title="Play sound" detail="Plays the video's own sound while the launcher is showing (with Motion on). It goes quiet while a game is running or the window is hidden.">
+          <Switch label="Play sound" checked={background.audio} onChange={audio => setBackground({ audio })} />
+        </SettingRow> : null}
+        {background.video && background.audio ? <SettingRow title="Volume">
+          <label className="set-slider"><input type="range" min={0} max={100} step={5} value={background.volume} aria-label="Volume" aria-valuetext={`${background.volume}%`} onChange={event => setBackground({ volume: Number(event.target.value) })} /><output>{background.volume}%</output></label>
+        </SettingRow> : null}
+      </> : null}
+      {mainChoice === 'live' || liveOpen ? <div className="set-row stack live-row">
+        <details className="live-backgrounds" open={liveOpen} onToggle={event => setLiveOpen((event.target as HTMLDetailsElement).open)}>
+          <summary>Live backgrounds</summary>
+          <p className="muted-text">Drawn live. Reactive ones follow your pointer and pulse when you click, press keys or move between items with a controller.</p>
+          <div className="live-background-grid" role="radiogroup" aria-label="Live background">{liveBackgrounds.map(([kind, label, note]) =>
+            <button key={kind} type="button" role="radio" aria-checked={background.kind === kind} className={background.kind === kind ? 'active' : ''} onClick={() => { setPicked(undefined); setBackground({ kind }); }}>
+              <i className={`live-swatch live-swatch-${kind}`} /><strong>{label}</strong><small>{note}</small></button>)}</div>
+        </details>
       </div> : null}
-      {mainChoice === 'video' ? <div className="background-row">
-        <button className="secondary" disabled={importing} onClick={() => void importMedia('video')}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
-        {background.video ? <button className="secondary" onClick={() => void removeMedia('video')}><Trash2 />Remove video</button> : null}
-        {background.video ? <label title="Plays the video's own sound while the launcher is showing (with Motion on). It goes quiet while a game is running or the window is hidden."><input type="checkbox" checked={background.audio} onChange={event => setBackground({ audio: event.target.checked })} />Play sound</label> : null}
-        {background.video && background.audio ? <label>Volume<input type="range" min={0} max={100} step={5} value={background.volume} aria-valuetext={`${background.volume}%`} onChange={event => setBackground({ volume: Number(event.target.value) })} /><output>{background.volume}%</output></label> : null}
-      </div> : null}
-      {mainChoice === 'live' || liveOpen ? <details className="live-backgrounds" open={liveOpen} onToggle={event => setLiveOpen((event.target as HTMLDetailsElement).open)}>
-        <summary>Live backgrounds</summary>
-        <p className="muted-text">Drawn live. Reactive ones follow your pointer and pulse when you click, press keys or move between items with a controller.</p>
-        <div className="live-background-grid" role="radiogroup" aria-label="Live background">{liveBackgrounds.map(([kind, label, note]) =>
-          <button key={kind} type="button" role="radio" aria-checked={background.kind === kind} className={background.kind === kind ? 'active' : ''} onClick={() => { setPicked(undefined); setBackground({ kind }); }}>
-            <i className={`live-swatch live-swatch-${kind}`} /><strong>{label}</strong><small>{note}</small></button>)}</div>
-      </details> : null}
-      <div className="background-row">
-        {background.kind !== 'none' ? <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label> : null}
-        <label title={background.kind === 'none' ? 'Lower values turn menus, cards and the sidebar into frosted glass that blurs whatever is behind them.' : 'Lower values let more of the background show through menus, cards and the sidebar.'}>Panel opacity<input type="range" min={20} max={100} step={5} value={background.panels} aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
-        {background.kind !== 'none' ? <label><input type="checkbox" checked={background.motion} onChange={event => setBackground({ motion: event.target.checked })} />Motion</label> : null}
-      </div>
-      {videoError ? <p className="error-text">{videoError}</p> : null}
-    </div>
-  </section>;
+      {background.kind !== 'none' ? <SettingRow title="Dim" detail="Darkens the wallpaper so text stays easy to read.">
+        <label className="set-slider"><input type="range" min={0} max={90} step={5} value={background.dim} aria-label="Dim" aria-valuetext={`${background.dim}%`} onChange={event => setBackground({ dim: Number(event.target.value) })} /><output>{background.dim}%</output></label>
+      </SettingRow> : null}
+      <SettingRow title="Panel opacity" detail={glassNote}>
+        <label className="set-slider" title={glassNote}><input type="range" min={20} max={100} step={5} value={background.panels} aria-label="Panel opacity" aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
+      </SettingRow>
+      {background.kind !== 'none' ? <SettingRow title="Motion" detail="Animates live backgrounds and plays videos. Turn it off for a still picture.">
+        <Switch label="Motion" checked={background.motion} onChange={motion => setBackground({ motion })} />
+      </SettingRow> : null}
+    </SettingGroup>
+    {videoError ? <p className="error-text">{videoError}</p> : null}
+  </div>;
 }
 
 export function ExperimentalUwpSettings({ settings, refresh }: { settings: Settings; refresh: () => void }) {
@@ -309,22 +332,19 @@ export function ExperimentalUwpSettings({ settings, refresh }: { settings: Setti
     catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
-  return <section className="settings-card compact experimental-uwp-card">
-    <div className="settings-heading"><div className="settings-icon"><FlaskConical /></div><div><h2>Experimental UWP Mode</h2>
-      <p>Installs older UWP and Windows 8 games straight from the Store and runs them with <a href="https://github.com/geoffwoollams/wine-pogue" target="_blank" rel="noreferrer">wine-pogue</a>, a patched Wine. Look for the <strong>UWP</strong> tag in the Store. For a UWP game already on your PC, choose <strong>Use Experimental UWP Mode</strong> in its settings.</p></div>
-      <span className={`status-label ${enabled ? 'ready' : 'off'}`}><StatusDot tone={enabled ? 'amber' : 'red'} />{enabled ? 'On' : 'Off'}</span></div>
-    {status?.installed ? <p className="muted-text">Installed: {status.version}</p> : null}
-    {busy && status?.phase ? <p role="status" className="muted-text"><LoaderCircle className="spin" />{status.phase}</p> : null}
-    <div className="button-row">
+  return <SettingGroup title="Experimental" className="experimental-uwp-card">
+    <SettingRow icon={<FlaskConical />} title={<>Experimental UWP Mode <span className={`status-label ${enabled ? 'ready' : 'off'}`}><StatusDot tone={enabled ? 'amber' : 'red'} />{enabled ? 'On' : 'Off'}</span></>}
+      detail={<>Installs older UWP and Windows 8 games straight from the Store and runs them with <a href="https://github.com/geoffwoollams/wine-pogue" target="_blank" rel="noreferrer">wine-pogue</a>, a patched Wine. Look for the <strong>UWP</strong> tag in the Store. For a UWP game already on your PC, choose <strong>Use Experimental UWP Mode</strong> in its settings.{status?.installed ? ` Installed: ${status.version}.` : ''}</>}>
       {enabled
         ? <><button className="secondary" disabled={busy} onClick={() => void run(() => window.launcher.disableExperimentalUwp(false))}>Turn off</button>
           <button className="secondary" disabled={busy || !status?.installed} onClick={() => void run(() => window.launcher.disableExperimentalUwp(true))}><Trash2 />Turn off and remove wine-pogue</button></>
         : <button className="secondary" disabled={busy} onClick={() => setConfirming(true)}>{busy ? <LoaderCircle className="spin" /> : <FlaskConical />}Turn on…</button>}
-    </div>
-    {error || status?.error ? <p className="error-text" role="alert">{error || status?.error}</p> : null}
+    </SettingRow>
+    {busy && status?.phase ? <p role="status" className="set-row-status muted-text"><LoaderCircle className="spin" />{status.phase}</p> : null}
+    {error || status?.error ? <p className="set-row-status error-text" role="alert">{error || status?.error}</p> : null}
     {confirming ? <UwpModeDialog heading="Turn on Experimental UWP Mode?" confirmLabel="Turn on" cancel={() => setConfirming(false)}
       confirm={() => { setConfirming(false); void run(() => window.launcher.enableExperimentalUwp()); }} /> : null}
-  </section>;
+  </SettingGroup>;
 }
 
 /** The warning shown before Experimental UWP Mode is turned on, from Settings or from a Store install. */
@@ -380,30 +400,51 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
     try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Nexus K (or add it with Add Application) and set the key for Toggle Kilohertz overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
     catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
   }
-  return <section className="settings-card compact appearance-card">
-    <div className="settings-heading"><div className="settings-icon"><Layers /></div><div><h2>Kilohertz overlay</h2>
-      <p>{shortcut ? <>{settings.overlayAlways ? 'While Nexus K is open' : 'While a game is running'}, press <kbd>{label}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below or the command.'}</p></div></div>
-    <h3 className="settings-subheading">Shortcut</h3>
-    <FilterPills label="Overlay shortcut" value={shortcut} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} />
-    <div className="background-row"><label title="Nexus K holds the key the whole time it's open, so no other app can use it."><input type="checkbox" disabled={!shortcut} checked={settings.overlayAlways === true} onChange={event => saveSettings({ overlayAlways: event.target.checked })} />Also in games started from GOG Galaxy, Steam or anywhere else</label></div>
-    {settings.overlayAlways && shortcut ? <p className="fine-print">Nexus K must be open (it can be minimised). GOG Galaxy and Steam use Shift+Tab for their own overlays, so pick another key if theirs gets in the way. Play time and achievements only show for Nexus K's own games; friends, messages and party work everywhere.</p> : null}
-    <div className="button-row">
-      <button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button>
-      <button className="secondary" disabled={!shortcut} onClick={() => void askAgain()} title="Release and register the shortcut again so your desktop asks for it."><RefreshCw />Ask the system again</button>
-      {system?.canOpenSettings ? <button className="secondary" onClick={() => void openSystem()}><Settings2 />Open {desktopName} shortcuts</button> : null}
-      <button className={`secondary overlay-reset${confirmReset ? ' danger' : ''}`} onClick={() => void resetOverlay()} title="Forget the saved key, release it, close the overlay window and clear old Nexus entries from the desktop's shortcut settings."><RotateCcw />{confirmReset ? 'Click again to reset' : 'Reset overlay settings'}</button>
-    </div>
-    {status ? <p className={status.kind === 'error' ? 'error-text' : 'muted-text'}>{status.text}</p> : null}
-    <h3 className="settings-subheading">Any desktop or window manager</h3>
-    <p className="muted-text">{system?.session === 'wayland' && system.desktop === 'other'
-      ? 'Some Wayland window managers (Sway, Hyprland, niri and others) do not pass global shortcuts to apps. Bind this command to a key in your window manager instead:'
-      : 'If the shortcut does not reach Nexus, bind this command to a key in your desktop or window manager:'}</p>
-    <div className="overlay-command"><code>{system?.command ?? 'xodus-nexus-k --toggle-overlay'}</code>
-      <button className="secondary" onClick={() => { void navigator.clipboard.writeText(system?.command ?? 'xodus-nexus-k --toggle-overlay').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>{copied ? <Check /> : null}{copied ? 'Copied' : 'Copy'}</button></div>
-    {system ? <p className="muted-text">Detected: {desktopName} on {system.session === 'unknown' ? 'an unknown session' : system.session === 'wayland' ? 'Wayland' : 'X11'}.</p> : null}
-    <h3 className="settings-subheading">Pop-ups</h3>
-    <div className="background-row"><label title="Over the game while you play, as a desktop notification otherwise."><input type="checkbox" checked={settings.friendOnlineAlerts !== false} onChange={event => saveSettings({ friendOnlineAlerts: event.target.checked })} />Tell me when a friend comes online</label></div>
-  </section>;
+  const command = system?.command ?? 'xodus-nexus-k --toggle-overlay';
+  return <div className="set-stack overlay-settings">
+    <SettingHero icon={<Layers />} overline="Kilohertz" title={shortcut ? <>Press <kbd>{label}</kbd> in game</> : 'Shortcut off'}
+      detail={shortcut
+        ? <>{settings.overlayAlways ? 'While Nexus K is open' : 'While a game is running'}, the overlay opens on top of it: play time, achievements, friends, messages and party.</>
+        : 'The overlay shortcut is off. You can still open the overlay with the button below or the command.'}>
+      <div className="button-row">
+        <button className="primary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button>
+      </div>
+    </SettingHero>
+    <SettingGroup title="Shortcut">
+      <SettingRow icon={<Keyboard />} title="Key" detail="Pick the key that opens and closes the overlay." stack>
+        <FilterPills label="Overlay shortcut" value={shortcut} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} />
+      </SettingRow>
+      <SettingRow icon={<Gamepad2 />} title="Also in games started from GOG Galaxy, Steam or anywhere else"
+        detail={settings.overlayAlways && shortcut
+          ? "Nexus K must be open (it can be minimised). GOG Galaxy and Steam use Shift+Tab for their own overlays, so pick another key if theirs gets in the way. Play time and achievements only show for Nexus K's own games; friends, messages and party work everywhere."
+          : "Nexus K holds the key the whole time it's open, so no other app can use it."}>
+        <Switch label="Also in games started from GOG Galaxy, Steam or anywhere else" disabled={!shortcut} checked={settings.overlayAlways === true} onChange={overlayAlways => saveSettings({ overlayAlways })} />
+      </SettingRow>
+      <SettingRow icon={<RefreshCw />} title="Key not working?" detail="Release the key and ask your desktop for it again. It then works for 2 minutes even without a game, so you can try it.">
+        <button className="secondary" disabled={!shortcut} onClick={() => void askAgain()} title="Release and register the shortcut again so your desktop asks for it.">Ask the system again</button>
+        {system?.canOpenSettings ? <button className="secondary" onClick={() => void openSystem()}><Settings2 />Open {desktopName} shortcuts</button> : null}
+      </SettingRow>
+      {status ? <p className={`set-row-status ${status.kind === 'error' ? 'error-text' : 'muted-text'}`} role="status">{status.text}</p> : null}
+    </SettingGroup>
+    <SettingGroup title="Any desktop or window manager" note={system ? `Detected: ${desktopName} on ${system.session === 'unknown' ? 'an unknown session' : system.session === 'wayland' ? 'Wayland' : 'X11'}.` : undefined}>
+      <SettingRow icon={<Terminal />} title="Overlay command" stack detail={system?.session === 'wayland' && system.desktop === 'other'
+        ? 'Some Wayland window managers (Sway, Hyprland, niri and others) do not pass global shortcuts to apps. Bind this command to a key in your window manager instead:'
+        : 'If the shortcut does not reach Nexus, bind this command to a key in your desktop or window manager:'}>
+        <div className="overlay-command"><code>{command}</code>
+          <button className="secondary" onClick={() => { void navigator.clipboard.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>{copied ? <Check /> : null}{copied ? 'Copied' : 'Copy'}</button></div>
+      </SettingRow>
+    </SettingGroup>
+    <SettingGroup title="Pop-ups">
+      <SettingRow icon={<Bell />} title="Tell me when a friend comes online" detail="Over the game while you play, as a desktop notification otherwise.">
+        <Switch label="Tell me when a friend comes online" checked={settings.friendOnlineAlerts !== false} onChange={friendOnlineAlerts => saveSettings({ friendOnlineAlerts })} />
+      </SettingRow>
+    </SettingGroup>
+    <SettingGroup title="Troubleshooting">
+      <SettingRow icon={<RotateCcw />} title="Reset overlay settings" detail="Forget the saved key, release it, close the overlay window and clear old Nexus entries from the desktop's shortcut settings.">
+        <button className={`secondary overlay-reset${confirmReset ? ' danger' : ''}`} onClick={() => void resetOverlay()}>{confirmReset ? 'Click again to reset' : 'Reset'}</button>
+      </SettingRow>
+    </SettingGroup>
+  </div>;
 }
 
 export function TopStatus({ data, go, openGame }: { data: AppSnapshot; go: (page: Page) => void; openGame?: (id: string) => void }) {
@@ -1644,7 +1685,7 @@ export function showSettingsSection(section: SettingsSection) {
 function SettingsPane({ id, active, children }: { id: SettingsSection; active: SettingsSection; children: ReactNode }) {
   const item = settingsSections.find(entry => entry.id === id)!;
   return <div className="settings-pane" id={`settings-pane-${id}`} aria-label={item.label} hidden={active !== id}>
-    <header className="settings-pane-header"><h2>{item.label}</h2><p>{item.description}</p></header>
+    <header className="settings-pane-header"><div><h2>{item.label}</h2><p>{item.description}</p></div></header>
     {children}
   </div>;
 }
@@ -1694,50 +1735,72 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
     ...(!data.runtime.installed ? { runtime: ['warn', 'No runtime selected'] } : nexusRuntimeUpdateAvailable(data.runtime) ? { runtime: ['update', 'Update available'] } : {}),
     ...(!data.backend.available ? { backend: ['warn', 'Backend not installed'] } : data.backend.releaseAvailable && data.backend.updateAvailable ? { backend: ['update', 'Update available'] } : {}),
   };
+  // Paths, download options and logging are edited here and saved together from the bar at the bottom.
+  const formKeys = ['downloadLimitMiB', 'parallelDownloads', 'market', 'installRoot', 'externalXodusRoot', 'runtimeRoot', 'winePath', 'verboseLogs'] as const;
+  const formLabels: Record<typeof formKeys[number], string> = { downloadLimitMiB: 'Download speed limit', parallelDownloads: 'Parallel streams', market: 'Store region',
+    installRoot: 'Game location', externalXodusRoot: 'External Xodus source', runtimeRoot: 'Runtime directory', winePath: 'Wine binary', verboseLogs: 'Verbose game logs' };
+  const formValue = (settings: Settings, key: typeof formKeys[number]) => key === 'downloadLimitMiB' ? Number(settings.downloadLimitMiB ?? 0) : settings[key] ?? '';
+  const changed = formKeys.filter(key => formValue(form, key) !== formValue(data.settings, key));
+  const limitUnsupported = (form.downloadLimitMiB ?? 0) > 0 && !data.backend.capabilities.streamingBandwidthLimit;
+  const saveForm = () => invoke('save', () => window.launcher.updateSettings(Object.fromEntries(changed.map(key => [key, form[key]])) as Partial<Settings>), 'Settings saved.');
+  const launcher = data.launcherUpdate;
+  const runtimeReady = data.runtime.installed && runtimeInfo.source === 'Nexus runtime';
+  const channelChoice = <T extends string>(name: string, label: string, value: T, options: readonly (readonly [T, string, string])[], disabled: boolean, change: (value: T) => void) =>
+    <div className="runtime-channel" role="radiogroup" aria-label={label}>
+      {options.map(([option, title, note]) => <label key={option} className={`runtime-channel-option ${value === option ? 'active' : ''}`}>
+        <input type="radio" name={name} value={option} checked={value === option} disabled={disabled} onChange={() => change(option)} />
+        <span><strong>{title}</strong><small>{note}</small></span>
+      </label>)}
+    </div>;
+  const pathField = (key: 'installRoot' | 'externalXodusRoot' | 'runtimeRoot' | 'winePath', kind: 'install' | 'backend' | 'runtime' | 'wine', label: string, placeholder?: string) =>
+    <div className="input-action set-path"><input aria-label={label} value={form[key]} placeholder={placeholder} onChange={event => setForm({ ...form, [key]: event.target.value })} /><button aria-label={`Browse for ${label.toLowerCase()}`} title="Browse" onClick={() => pick(kind)}><FolderOpen /></button></div>;
   return <main className="page settings-page">
-    <header className="page-header"><div><h1>Settings</h1></div></header>
     <div className="settings-layout">
       <nav className="settings-nav" aria-label="Settings sections">
+        <h1 className="settings-title">Settings</h1>
         {settingsSections.map(item => { const alert = alerts[item.id]; return <button key={item.id} aria-current={section === item.id ? 'page' : undefined} aria-controls={`settings-pane-${item.id}`} onClick={() => choose(item.id)}>
           {item.icon}<span>{item.label}</span>{alert ? <i className={`settings-nav-dot ${alert[0]}`} title={alert[1]} aria-label={alert[1]} /> : null}</button>; })}
       </nav>
       <div className="settings-panes">
       <SettingsPane id="general" active={section}>
-        <section className="settings-card compact launcher-card">
-          {data.launcherUpdate?.phase ? <p>{data.launcherUpdate.phase}</p> : null}
-          {data.launcherUpdate?.updating ? <div className="progress-track"><i style={{ width: `${data.launcherUpdate.progress ?? 0}%` }} /></div> : null}
-          {data.launcherUpdate?.error ? <div className="alert amber"><CircleAlert /><span>{data.launcherUpdate.error}</span></div> : null}
-          <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{launcherNote(data.launcherUpdate)}</p></div></div>
+        <SettingHero className="launcher-card" icon={<Rocket />} overline="Nexus K" title={launcher?.currentVersion ?? 'Development build'} detail={launcherNote(launcher)}
+          status={launcher?.restartRequired ? <span className="status-label ready"><StatusDot tone="green" />RESTART</span> : launcher?.latestVersion ? <span className="status-label unknown"><StatusDot tone="amber" />UPDATE</span> : null}>
+          {launcher?.phase ? <p className="set-hero-phase">{launcher.phase}</p> : null}
+          {launcher?.updating ? <div className="progress-track"><i style={{ width: `${launcher.progress ?? 0}%` }} /></div> : null}
+          {launcher?.error ? <div className="alert amber"><CircleAlert /><span>{launcher.error}</span></div> : null}
           <div className="button-row">
-            {data.launcherUpdate?.latestVersion && data.launcherUpdate.canInstall && !data.launcherUpdate.restartRequired ? <button className="primary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current version is kept so you can restore it. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{data.launcherUpdate.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
-            {data.launcherUpdate?.releaseUrl && !data.launcherUpdate.canInstall ? <a className="primary" href={data.launcherUpdate.releaseUrl} target="_blank" rel="noreferrer"><ArrowDownToLine />Download update</a> : null}
-            {data.launcherUpdate?.restartRequired ? <button className="primary" onClick={() => invoke('launcher-restart', () => window.launcher.restartLauncher())}><RefreshCw />Restart launcher</button> : null}
-            {data.launcherUpdate?.canRollback ? <button className="secondary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Restore previous launcher?', message: 'Your settings and games will not change.', confirmLabel: 'Restore launcher' })) void invoke('launcher-rollback', () => window.launcher.rollbackLauncherUpdate()); }}>Restore previous launcher</button> : null}
-            <button className="secondary" disabled={data.launcherUpdate?.checking || data.launcherUpdate?.updating || data.launcherUpdate?.restartRequired} onClick={() => invoke('update-check', () => window.launcher.checkLauncherUpdate(), 'Update check finished.')}>{data.launcherUpdate?.checking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
-            <button className="secondary" disabled={Boolean(busy)} title="Add Nexus K with artwork, including while Steam is running." onClick={() => invoke('steam-launcher', () => window.launcher.addToSteam(), 'Nexus K added to Steam.')}><Plus />Add Nexus K to Steam</button>
+            {launcher?.latestVersion && launcher.canInstall && !launcher.restartRequired ? <button className="primary" disabled={launcher.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current version is kept so you can restore it. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{launcher.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
+            {launcher?.releaseUrl && !launcher.canInstall ? <a className="primary" href={launcher.releaseUrl} target="_blank" rel="noreferrer"><ArrowDownToLine />Download update</a> : null}
+            {launcher?.restartRequired ? <button className="primary" onClick={() => invoke('launcher-restart', () => window.launcher.restartLauncher())}><RefreshCw />Restart launcher</button> : null}
+            <button className="secondary" disabled={launcher?.checking || launcher?.updating || launcher?.restartRequired} onClick={() => invoke('update-check', () => window.launcher.checkLauncherUpdate(), 'Update check finished.')}>{launcher?.checking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
           </div>
-          <div className="launcher-channel">
-            <h3 className="settings-subheading">Update channel</h3>
-            <div className="runtime-channel" role="radiogroup" aria-label="Launcher update channel">
-              {([['stable', 'Stable', 'Offers a new version once it has been out for 6 hours, so a broken release can be pulled before it reaches you.'], ['chaos', 'Chaos', 'Offers every release from GitHub the moment it\u2019s published, test builds included. Expect bugs.']] as const).map(([channel, label, note]) =>
-                <label key={channel} className={`runtime-channel-option ${(data.settings.launcherChannel ?? 'stable') === channel ? 'active' : ''}`}>
-                  <input type="radio" name="launcher-channel" value={channel} checked={(data.settings.launcherChannel ?? 'stable') === channel} disabled={Boolean(busy) || Boolean(data.launcherUpdate?.updating)}
-                    onChange={() => invoke('launcher-channel', () => window.launcher.setLauncherChannel(channel), channel === 'chaos' ? 'Chaos channel selected. Every new release will be offered.' : 'Stable channel selected.')} />
-                  <span><strong>{label}</strong><small>{note}</small></span>
-                </label>)}
-            </div>
-          </div>
-        </section>
+        </SettingHero>
+        <SettingGroup title="Updates">
+          <SettingRow icon={<GitBranch />} title="Update channel" detail="Which Nexus K releases you're offered." stack>
+            {channelChoice('launcher-channel', 'Launcher update channel', data.settings.launcherChannel ?? 'stable', [['stable', 'Stable', 'Offers a new version once it has been out for 6 hours, so a broken release can be pulled before it reaches you.'], ['chaos', 'Chaos', 'Offers every release from GitHub the moment it\u2019s published, test builds included. Expect bugs.']] as const,
+              Boolean(busy) || Boolean(launcher?.updating), channel => invoke('launcher-channel', () => window.launcher.setLauncherChannel(channel), channel === 'chaos' ? 'Chaos channel selected. Every new release will be offered.' : 'Stable channel selected.'))}
+          </SettingRow>
+          {launcher?.canRollback ? <SettingRow icon={<RotateCcw />} title="Previous version" detail="Go back to the version you had before the last update. Your settings and games will not change.">
+            <button className="secondary" disabled={launcher.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Restore previous launcher?', message: 'Your settings and games will not change.', confirmLabel: 'Restore launcher' })) void invoke('launcher-rollback', () => window.launcher.rollbackLauncherUpdate()); }}>Restore previous launcher</button>
+          </SettingRow> : null}
+        </SettingGroup>
+        <SettingGroup title="Steam">
+          <SettingRow icon={<Plus />} title="Add Nexus K to Steam" detail="Adds Nexus K to your Steam library with artwork, including while Steam is running, so you can start it from Gaming Mode.">
+            <button className="secondary" disabled={Boolean(busy)} onClick={() => invoke('steam-launcher', () => window.launcher.addToSteam(), 'Nexus K added to Steam.')}>Add to Steam</button>
+          </SettingRow>
+        </SettingGroup>
       </SettingsPane>
       <SettingsPane id="account" active={section}>
-        <section className="settings-card account-card">
-          <div className="settings-heading"><AccountAvatar auth={data.auth} large /><div><span className="overline">MICROSOFT ACCOUNT</span><h2>{data.auth.gamertag ?? data.auth.username ?? (data.auth.stored === false ? 'Not signed in' : 'Account status unavailable')}</h2><p>{data.auth.stored === true ? 'Credentials stored by Xodus' : 'Authentication uses the original Xodus webview'}</p></div><span className={`status-label ${data.auth.stored === true ? 'ready' : data.auth.stored === false ? 'off' : 'unknown'}`}><StatusDot tone={data.auth.stored === true ? 'green' : data.auth.stored === false ? 'red' : 'amber'} />{data.auth.stored === true ? 'STORED' : data.auth.stored === false ? 'SIGNED OUT' : 'UNKNOWN'}</span></div>
-          <div className="account-note"><CircleAlert /><span>{data.auth.note}</span></div>
-          {data.settings.credentialStore === 'portable' ? null : <KeyringSetup compact disabled={data.auth.running} />}
+        <SettingHero className="account-card" icon={<AccountAvatar auth={data.auth} large />} overline="Microsoft account"
+          title={data.auth.gamertag ?? data.auth.username ?? (data.auth.stored === false ? 'Not signed in' : 'Account status unavailable')}
+          detail={data.auth.stored === true ? 'Credentials stored by Xodus' : 'Authentication uses the original Xodus webview'}
+          status={<span className={`status-label ${data.auth.stored === true ? 'ready' : data.auth.stored === false ? 'off' : 'unknown'}`}><StatusDot tone={data.auth.stored === true ? 'green' : data.auth.stored === false ? 'red' : 'amber'} />{data.auth.stored === true ? 'STORED' : data.auth.stored === false ? 'SIGNED OUT' : 'UNKNOWN'}</span>}>
+          {data.auth.note ? <div className="account-note"><CircleAlert /><span>{data.auth.note}</span></div> : null}
           <div className="button-row"><button className="primary" disabled={!caps.login || data.auth.running} onClick={() => invoke('login', () => window.launcher.login(), 'Xodus sign-in completed.')}>{data.auth.running ? <LoaderCircle className="spin" /> : <LogIn />}{data.auth.stored ? 'Sign in again' : 'Sign in with Xodus'}</button><button className="secondary" disabled={!caps.logout || data.auth.running || data.auth.stored === false} title={caps.logoutDevice ? 'Signs out every account. This PC stays registered with Microsoft.' : undefined} onClick={() => invoke('logout', () => window.launcher.logout(), 'Stored Xodus user credentials were removed.')}>Sign out</button><button className="secondary" disabled={!caps.account || data.auth.running} onClick={() => invoke('account', () => window.launcher.refreshAccount())}><RefreshCw />Refresh status</button></div>
           <PasskeySignInNotice />
-          <AccountOptions data={data} invoke={invoke} />
-        </section>
+        </SettingHero>
+        {data.settings.credentialStore === 'portable' ? null : <SettingGroup title="Security"><KeyringSetup compact disabled={data.auth.running} /></SettingGroup>}
+        <AccountOptions data={data} invoke={invoke} />
       </SettingsPane>
       <SettingsPane id="appearance" active={section}>
         <AppearanceSettings settings={data.settings} />
@@ -1746,55 +1809,99 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
         <OverlaySettings settings={data.settings} saveSettings={patch => invoke('overlay-shortcut', () => window.launcher.updateSettings(patch), 'Overlay shortcut saved.')} />
       </SettingsPane>
       <SettingsPane id="downloads" active={section}>
-        <div className="settings-storage">
-          <section className="settings-card compact">
-            <div className="settings-heading"><div className="settings-icon"><Download /></div><div><h2>Downloads</h2><p>Limit the combined game download speed across all parallel streams.</p></div></div>
-            <div className="form-grid"><label>Download speed limit (MiB/s)<input type="number" min="0" max="1024" step="0.1" value={form.downloadLimitMiB ?? 0} onChange={event => setForm({...form, downloadLimitMiB:Number(event.target.value)})} /></label></div>
-            <div className="save-row"><span>0 = unlimited. Applies to active and future game downloads.</span><button className="primary" disabled={Boolean(busy) || Boolean((form.downloadLimitMiB ?? 0) > 0 && !data.backend.capabilities.streamingBandwidthLimit)} onClick={() => invoke('save-bandwidth', () => window.launcher.updateSettings({downloadLimitMiB:form.downloadLimitMiB ?? 0}), 'Download speed limit saved.')}>{busy === 'save-bandwidth' ? <LoaderCircle className="spin" /> : <Check />}Save download limit</button></div>
-          </section>
-          <section className="settings-card compact"><div className="settings-heading"><div className="settings-icon"><HardDrive /></div><div><h2>Storage and launch paths</h2><p>The external Xodus checkout is never modified.</p></div></div><div className="form-grid"><label>Default game location<div className="input-action"><input value={form.installRoot} onChange={(event) => setForm({ ...form, installRoot: event.target.value })} /><button onClick={() => pick('install')}><FolderOpen /></button></div></label><label>Market<input value={form.market} onChange={(event) => setForm({ ...form, market: event.target.value })} /></label><label>Parallel streams<input type="number" min="1" max="16" value={form.parallelDownloads} onChange={(event) => setForm({ ...form, parallelDownloads: Number(event.target.value) })} /></label><label>External Xodus source<div className="input-action"><input value={form.externalXodusRoot} onChange={(event) => setForm({ ...form, externalXodusRoot: event.target.value })} /><button onClick={() => pick('backend')}><FolderOpen /></button></div></label><label>Versioned runtime directory<div className="input-action"><input value={form.runtimeRoot} onChange={(event) => setForm({ ...form, runtimeRoot: event.target.value })} /><button onClick={() => pick('runtime')}><FolderOpen /></button></div></label><label>Wine / Xodus Proton binary<div className="input-action"><input value={form.winePath} onChange={(event) => setForm({ ...form, winePath: event.target.value })} placeholder="Selected automatically by the runtime manager" /><button onClick={() => pick('wine')}><FolderOpen /></button></div></label></div><div className="save-row"><span>Settings are stored locally in Electron userData.</span><button className="primary" disabled={busy === 'save'} onClick={() => invoke('save', () => window.launcher.updateSettings(form), 'Settings saved.')}>{busy === 'save' ? <LoaderCircle className="spin" /> : <Check />}Save</button></div></section>
-        </div>
+        <SettingGroup title="Downloads">
+          <SettingRow icon={<Gauge />} title="Download speed limit" detail={limitUnsupported ? 'Update the Nexus backend to use a speed limit.' : '0 = unlimited. Applies to active and future game downloads.'}>
+            <label className="set-number"><input type="number" min="0" max="1024" step="0.1" aria-label="Download speed limit in MiB/s" value={form.downloadLimitMiB ?? 0} onChange={event => setForm({ ...form, downloadLimitMiB: Number(event.target.value) })} /><span>MiB/s</span></label>
+          </SettingRow>
+          <SettingRow icon={<Layers />} title="Parallel streams" detail="How many connections a download uses at once. More can be faster on a quick connection.">
+            <label className="set-number"><input type="number" min="1" max="16" aria-label="Parallel streams" value={form.parallelDownloads} onChange={event => setForm({ ...form, parallelDownloads: Number(event.target.value) })} /></label>
+          </SettingRow>
+          <SettingRow icon={<Globe />} title="Store region" detail="The Microsoft Store market for prices and catalog, like US or GB.">
+            <label className="set-number wide"><input aria-label="Store region" value={form.market} onChange={event => setForm({ ...form, market: event.target.value })} /></label>
+          </SettingRow>
+        </SettingGroup>
+        <SettingGroup title="Storage">
+          <SettingRow icon={<HardDrive />} title="Default game location" detail="New installs go here. Games you already have stay where they are." stack>
+            {pathField('installRoot', 'install', 'Default game location')}
+          </SettingRow>
+        </SettingGroup>
+        <SettingGroup title="Launch paths" note="The external Xodus checkout is never modified.">
+          <SettingRow icon={<GitBranch />} title="External Xodus source" detail="Use a Xodus checkout of your own instead of the managed backend." stack>
+            {pathField('externalXodusRoot', 'backend', 'External Xodus source')}
+          </SettingRow>
+          <SettingRow icon={<Boxes />} title="Versioned runtime directory" detail="Where Nexus runtimes are kept, one folder per version." stack>
+            {pathField('runtimeRoot', 'runtime', 'Versioned runtime directory')}
+          </SettingRow>
+          <SettingRow icon={<Wine />} title="Wine / Xodus Proton binary" detail="Leave empty to let the runtime manager choose." stack>
+            {pathField('winePath', 'wine', 'Wine / Xodus Proton binary', 'Selected automatically by the runtime manager')}
+          </SettingRow>
+        </SettingGroup>
       </SettingsPane>
       <SettingsPane id="runtime" active={section}>
-        <section className="settings-card">
-          <div className="settings-heading"><div className="settings-icon"><Gamepad2 /></div><div><h2>Nexus runtime</h2><p>{data.runtime.installed ? `Active: ${runtimeInfo.title} · ${runtimeInfo.version}` : 'No runtime selected'}</p></div><span className={`status-label ${data.runtime.installed && runtimeInfo.source === 'Nexus runtime' ? 'ready' : 'unknown'}`}><StatusDot tone={data.runtime.installed && runtimeInfo.source === 'Nexus runtime' ? 'green' : 'amber'} />{!data.runtime.installed ? 'MISSING' : runtimeInfo.source === 'Nexus runtime' ? 'READY' : 'OTHER RUNTIME'}</span></div>
-          <div className="runtime-channel" role="radiogroup" aria-label="Runtime channel">
-            {([['stable', 'Stable', 'The tested Nexus runtime release.'], ['experimental', 'Experimental', 'The newest runtime build: the latest Wine, DXVK and other tools, plus fixes that aren\u2019t in the main release yet. Untested with Nexus K; games may break. Switch back to Stable any time.']] as const).map(([channel, label, note]) =>
-              <label key={channel} className={`runtime-channel-option ${(data.settings.runtimeChannel ?? 'stable') === channel ? 'active' : ''}`}>
-                <input type="radio" name="runtime-channel" value={channel} checked={(data.settings.runtimeChannel ?? 'stable') === channel} disabled={Boolean(busy) || data.runtime.updating}
-                  onChange={() => invoke('runtime-channel', () => window.launcher.setRuntimeChannel(channel), channel === 'experimental' ? 'Experimental runtime channel selected. Install it below.' : 'Stable runtime channel selected.')} />
-                <span><strong>{label}</strong><small>{note}</small></span>
-              </label>)}
-          </div>
+        <SettingHero icon={<Gamepad2 />} overline="Nexus runtime" title={data.runtime.installed ? runtimeInfo.title : 'No runtime selected'}
+          detail={data.runtime.installed ? `Active: ${runtimeInfo.title} · ${runtimeInfo.version}` : 'Install the Nexus runtime to play games.'}
+          status={<span className={`status-label ${runtimeReady ? 'ready' : 'unknown'}`}><StatusDot tone={runtimeReady ? 'green' : 'amber'} />{!data.runtime.installed ? 'MISSING' : runtimeInfo.source === 'Nexus runtime' ? 'READY' : 'OTHER RUNTIME'}</span>}>
           {data.runtime.nexusError ? <div className="alert amber"><CircleAlert /><span>{data.runtime.nexusError}</span></div> : null}
-          {data.runtime.error ? <div className="alert amber"><CircleAlert /><span>{data.runtime.error}</span></div> : null}{data.runtime.phase ? <div className="runtime-phase"><LoaderCircle className={data.runtime.updating ? 'spin' : ''} /><span>{data.runtime.phase}</span></div> : null}
-          <div className="button-row end">
-            <button className="secondary" disabled={Boolean(busy) || data.runtime.nexusChecking} onClick={() => invoke('runtime-check', () => window.launcher.checkNexusRuntime())}>{busy === 'runtime-check' || data.runtime.nexusChecking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
+          {data.runtime.error ? <div className="alert amber"><CircleAlert /><span>{data.runtime.error}</span></div> : null}
+          {data.runtime.phase ? <div className="runtime-phase"><LoaderCircle className={data.runtime.updating ? 'spin' : ''} /><span>{data.runtime.phase}</span></div> : null}
+          <div className="button-row">
             {nexusRuntimeUpdateAvailable(data.runtime) ? <button className="primary" disabled={Boolean(busy) || data.runtime.updating} onClick={() => invoke('runtime-install-nexus', () => window.launcher.installNexusRuntime(), 'Nexus runtime was verified, installed, and selected.')}>{busy === 'runtime-install-nexus' || data.runtime.updating ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}Install {data.runtime.channel === 'experimental' ? 'experimental' : 'Nexus'} runtime{data.runtime.nexusVersion ? ` ${data.runtime.nexusVersion.replace(/^runtime-/, '')}` : ''}</button> : null}
+            <button className="secondary" disabled={Boolean(busy) || data.runtime.nexusChecking} onClick={() => invoke('runtime-check', () => window.launcher.checkNexusRuntime())}>{busy === 'runtime-check' || data.runtime.nexusChecking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
           </div>
           {data.runtime.updating || runtimeLogs.length > 0 ? <pre className="build-log">{runtimeLogs.join('\n') || 'Waiting for output…'}</pre> : null}
-        </section>
+        </SettingHero>
+        <SettingGroup title="Channel">
+          <SettingRow icon={<GitBranch />} title="Runtime channel" detail="Stable is tested with Nexus K. Experimental has the newest Wine and DXVK." stack>
+            {channelChoice('runtime-channel', 'Runtime channel', data.settings.runtimeChannel ?? 'stable', [['stable', 'Stable', 'The tested Nexus runtime release.'], ['experimental', 'Experimental', 'The newest runtime build: the latest Wine, DXVK and other tools, plus fixes that aren\u2019t in the main release yet. Untested with Nexus K; games may break. Switch back to Stable any time.']] as const,
+              Boolean(busy) || data.runtime.updating, channel => invoke('runtime-channel', () => window.launcher.setRuntimeChannel(channel), channel === 'experimental' ? 'Experimental runtime channel selected. Install it below.' : 'Stable runtime channel selected.'))}
+          </SettingRow>
+        </SettingGroup>
         <ExperimentalUwpSettings settings={data.settings} refresh={() => undefined} />
       </SettingsPane>
       <SettingsPane id="backend" active={section}>
-        <section className="settings-card">
-          <div className="settings-heading"><div className="settings-icon"><Terminal /></div><div><h2>Xodus backend</h2><p>{data.backend.version ? `Nexus backend ${data.backend.version}` : data.backend.available ? `Backend CLI ${data.backend.capabilities.version ?? 'unknown version'}` : 'Install the prebuilt Nexus backend'}</p></div><span className={`status-label ${data.backend.available ? 'ready' : 'off'}`}><StatusDot tone={data.backend.available ? 'green' : 'red'} />{data.backend.available ? 'VALIDATED' : 'OFFLINE'}</span></div>
+        <SettingHero icon={<Terminal />} overline="Xodus backend" title={data.backend.version ? `Nexus backend ${data.backend.version}` : data.backend.available ? `Backend CLI ${data.backend.capabilities.version ?? 'unknown version'}` : 'Not installed'}
+          detail={data.backend.available ? 'Signs in, downloads and launches your games.' : 'Install the prebuilt Nexus backend'}
+          status={<span className={`status-label ${data.backend.available ? 'ready' : 'off'}`}><StatusDot tone={data.backend.available ? 'green' : 'red'} />{data.backend.available ? 'VALIDATED' : 'OFFLINE'}</span>}>
           {data.backend.blockReason ? <div className="alert amber"><CircleAlert /><span>{data.backend.blockReason}</span></div> : null}
           {data.backend.phase ? <p className="runtime-phase">{data.backend.phase}</p> : null}
-          <div className="backend-diagnostic-action"><BackendLogButton toast={toast} /><p className="fine-print">Local operation results and safe error codes. No passwords, tokens or account contents are recorded.</p></div>
-          <div className="button-row end"><button className="secondary" disabled={Boolean(busy) || data.backend.checking || data.backend.updating} onClick={() => invoke('backend-check', () => window.launcher.checkBackendUpdate())}>{busy === 'backend-check' || data.backend.checking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>{data.backend.releaseAvailable && data.backend.updateAvailable ? <button className="primary" disabled={Boolean(busy) || data.backend.updating || data.backend.checking} onClick={() => invoke('backend-update', () => window.launcher.updateBackend(), 'The Nexus backend was verified, installed and activated.')}>{busy === 'backend-update' || data.backend.updating ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}{data.backend.available ? 'Update backend' : 'Install backend'}</button> : null}</div>
-        </section>
+          <div className="button-row">
+            {data.backend.releaseAvailable && data.backend.updateAvailable ? <button className="primary" disabled={Boolean(busy) || data.backend.updating || data.backend.checking} onClick={() => invoke('backend-update', () => window.launcher.updateBackend(), 'The Nexus backend was verified, installed and activated.')}>{busy === 'backend-update' || data.backend.updating ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}{data.backend.available ? 'Update backend' : 'Install backend'}</button> : null}
+            <button className="secondary" disabled={Boolean(busy) || data.backend.checking || data.backend.updating} onClick={() => invoke('backend-check', () => window.launcher.checkBackendUpdate())}>{busy === 'backend-check' || data.backend.checking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
+          </div>
+        </SettingHero>
+        <SettingGroup title="Diagnostics">
+          <SettingRow icon={<FileText />} title="Backend diagnostic log" detail="Local operation results and safe error codes. No passwords, tokens or account contents are recorded.">
+            <BackendLogButton toast={toast} />
+          </SettingRow>
+        </SettingGroup>
       </SettingsPane>
       <SettingsPane id="advanced" active={section}>
-        <section className="settings-card advanced-card">
-          <div className="diagnostics-content">
-            <section><h3>Game logging</h3><div className="toggle-row"><label className="toggle"><input type="checkbox" checked={form.verboseLogs} onChange={(event) => setForm({ ...form, verboseLogs: event.target.checked })} /><span>Verbose game logs</span></label><p>Writes full Wine, vkd3d-proton and Xodus diagnostics to the per-game log file and stops coalescing repeated lines. Slower and much larger logs; use temporarily when diagnosing a crash.</p></div><div className="button-row"><button className="secondary" disabled={Boolean(busy)} onClick={() => invoke('save-diagnostics', () => window.launcher.updateSettings({ verboseLogs: form.verboseLogs }), 'Logging settings saved.')}>Save diagnostics</button></div></section>
-            <section><h3>Backend details</h3><p className="diagnostic-path mono">{data.backend.binaryPath ?? 'No backend selected'}</p><div className="meta-grid"><div><span>SOURCE</span><strong>{data.backend.source === 'external' ? 'External installation · read-only' : data.backend.delivery === 'release' ? 'Nexus GitHub Release' : data.backend.source === 'managed' ? 'Local versioned build' : '—'}</strong></div><div><span>COMMIT</span><strong className="mono">{data.backend.commit?.slice(0, 12) ?? '—'}</strong></div></div><div className="button-row"><button className="secondary" disabled={Boolean(busy) || data.backend.updating || data.backend.checking} onClick={() => invoke('backend-rebuild', () => window.launcher.rebuildBackend(), 'Pinned backend source was built and activated.')}><GitBranch />Build backend from source</button></div>{data.backend.updating || logs.length > 0 ? <pre className="build-log">{logs.join('\n') || 'Waiting for backend output…'}</pre> : null}</section>
-            <section><h3>Runtime details</h3><p className="diagnostic-path mono">{data.runtime.winePath ?? 'No runtime selected'}</p><div className="meta-grid"><div><span>SOURCE</span><strong>{runtimeInfo.source}</strong></div><div><span>BUILD</span><strong className="mono">{data.runtime.commit ?? '—'}</strong></div></div></section>
-            <section><h3>Build dependencies</h3><div className="dependency-grid"><ToggleStatus ok={data.backend.prerequisites.git} label="Git" /><ToggleStatus ok={data.backend.prerequisites.cargo} label="Cargo" /><ToggleStatus ok={data.backend.prerequisites.rustc} label="Rust 1.100" /><ToggleStatus ok={data.backend.prerequisites.protoc} label="protoc" /></div><p className="fine-print">Building Xodus also requires a C/C++ toolchain, CMake, OpenSSL 3 and D-Bus development packages.</p></section>
-          </div>
-        </section>
+        <SettingGroup title="Game logging">
+          <SettingRow icon={<FileText />} title="Verbose game logs" detail="Writes full Wine, vkd3d-proton and Xodus diagnostics to the per-game log file and stops coalescing repeated lines. Slower and much larger logs; use temporarily when diagnosing a crash.">
+            <Switch label="Verbose game logs" checked={form.verboseLogs} onChange={verboseLogs => setForm({ ...form, verboseLogs })} />
+          </SettingRow>
+        </SettingGroup>
+        <SettingGroup title="Backend details">
+          <SettingRow title="Location" detail={<span className="diagnostic-path mono">{data.backend.binaryPath ?? 'No backend selected'}</span>} />
+          <div className="set-row stack"><div className="meta-grid"><div><span>SOURCE</span><strong>{data.backend.source === 'external' ? 'External installation · read-only' : data.backend.delivery === 'release' ? 'Nexus GitHub Release' : data.backend.source === 'managed' ? 'Local versioned build' : '—'}</strong></div><div><span>COMMIT</span><strong className="mono">{data.backend.commit?.slice(0, 12) ?? '—'}</strong></div></div></div>
+          <SettingRow icon={<GitBranch />} title="Build from source" detail="Builds the pinned backend source on this PC and switches to it. Needs the build tools below.">
+            <button className="secondary" disabled={Boolean(busy) || data.backend.updating || data.backend.checking} onClick={() => invoke('backend-rebuild', () => window.launcher.rebuildBackend(), 'Pinned backend source was built and activated.')}>Build backend from source</button>
+          </SettingRow>
+          {data.backend.updating || logs.length > 0 ? <div className="set-row stack"><pre className="build-log">{logs.join('\n') || 'Waiting for backend output…'}</pre></div> : null}
+        </SettingGroup>
+        <SettingGroup title="Runtime details">
+          <SettingRow title="Location" detail={<span className="diagnostic-path mono">{data.runtime.winePath ?? 'No runtime selected'}</span>} />
+          <div className="set-row stack"><div className="meta-grid"><div><span>SOURCE</span><strong>{runtimeInfo.source}</strong></div><div><span>BUILD</span><strong className="mono">{data.runtime.commit ?? '—'}</strong></div></div></div>
+        </SettingGroup>
+        <SettingGroup title="Build dependencies" note="Building Xodus also requires a C/C++ toolchain, CMake, OpenSSL 3 and D-Bus development packages.">
+          <div className="set-row stack"><div className="dependency-grid"><ToggleStatus ok={data.backend.prerequisites.git} label="Git" /><ToggleStatus ok={data.backend.prerequisites.cargo} label="Cargo" /><ToggleStatus ok={data.backend.prerequisites.rustc} label="Rust 1.100" /><ToggleStatus ok={data.backend.prerequisites.protoc} label="protoc" /></div></div>
+        </SettingGroup>
       </SettingsPane>
+      {changed.length ? <div className="set-savebar" role="region" aria-label="Unsaved changes">
+        <div><strong>Unsaved changes</strong><span>{limitUnsupported ? 'This backend can\u2019t limit download speed. Set the limit to 0 or update the backend first.' : changed.map(key => formLabels[key]).join(', ')}</span></div>
+        <button className="secondary" disabled={busy === 'save'} onClick={() => setForm(data.settings)}>Discard</button>
+        <button className="primary" disabled={busy === 'save' || limitUnsupported} onClick={() => void saveForm()}>{busy === 'save' ? <LoaderCircle className="spin" /> : <Check />}Save changes</button>
+      </div> : null}
       </div>
     </div>
   </main>;

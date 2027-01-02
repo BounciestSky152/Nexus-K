@@ -19,7 +19,9 @@ describe('Settings diagnostics', () => {
     expect(details).toContain('Build dependencies');
     expect(details).toContain('COMMIT');
     expect(details).toContain('Verbose game logs');
-    expect(details).toContain('Save diagnostics');
+    // Verbose logs is a switch saved with the other typed-in settings from the bar at the bottom.
+    expect(details).toContain('role="switch" aria-label="Verbose game logs"');
+    expect(details).not.toContain('Save diagnostics');
     expect(details).toContain('Build backend from source');
     expect(details).not.toContain('Install upstream snapshot');
     expect(details).not.toContain('Check upstream snapshot');
@@ -84,4 +86,18 @@ it('lists the Settings sections, shows one at a time and marks the ones that nee
   expect(html).toMatch(/<button aria-current="page" aria-controls="settings-pane-general">/);
   expect(html.match(/class="settings-pane"[^>]*hidden/g)).toHaveLength(7);
   expect(html).toContain('aria-label="Backend not installed"');
+});
+
+it('groups every section into titled cards of rows and saves typed-in settings from one bar', () => {
+  const data = demoSnapshot();
+  const html = renderToStaticMarkup(<SettingsPage data={data} toast={() => {}} />);
+  // Each section leads with its status card, then groups of rows.
+  for (const title of ['Updates', 'Steam', 'Downloads', 'Storage', 'Launch paths', 'Channel', 'Diagnostics', 'Game logging', 'Look', 'Shortcut', 'Pop-ups'])
+    expect(html).toContain(`<h3 class="set-group-title">${title}</h3>`);
+  expect(html.match(/class="set-hero/g)?.length).toBeGreaterThanOrEqual(5);
+  // No Save buttons scattered through the sections, and no bar until something changes.
+  expect(html).not.toContain('Save download limit');
+  expect(html).not.toContain('set-savebar');
+  expect(html).toContain('aria-label="Download speed limit in MiB/s"');
+  expect(html).toContain('aria-label="Browse for default game location"');
 });

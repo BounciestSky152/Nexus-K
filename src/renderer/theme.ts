@@ -140,7 +140,8 @@ export function applyTheme(theme: ThemePreference, root: HTMLElement = document.
 }
 
 export function applyBackground(background: BackgroundPreference, root: HTMLElement = document.documentElement): void {
-  if (background.kind === 'none') delete root.dataset.background; else root.dataset.background = background.kind;
+  // No wallpaper is frosted glass: panels still follow Panel opacity and blur what's behind them.
+  root.dataset.background = background.kind === 'none' ? 'glass' : background.kind;
   root.dataset.motion = background.motion ? 'on' : 'off';
   root.style.setProperty('--bg-dim', String(background.dim / 100));
   root.style.setProperty('--panel-opacity', String(background.panels / 100));

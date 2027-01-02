@@ -181,7 +181,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .home-page { max-width: none; overflow-x: clip; position: relative; isolation: isolate;
   /* The first screen's height. Home's art stays solid down to here and blends into the background only below it. */
   --hm-fold: calc(100vh - 62px); --hm-tail: 34vh; --hm-base: var(--canvas); }
-.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(84px, 6.4vw, 112px); position: relative; display: flex; flex-direction: column; min-height: clamp(480px, 68vh, 700px);
+.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(120px, 9.6vw, 180px); position: relative; display: flex; flex-direction: column; min-height: max(420px, var(--hm-fold));
   margin: calc(var(--hm-pad-top) * -1) calc(var(--hm-pad-x) * -1) 0; padding: var(--hm-pad-top) var(--hm-pad-x) 26px; }
 /* The art is solid; it melts into the glow below it, which stays solid to the end of the first screen. */
 .hm-stage-art { position: absolute; top: 0; left: 0; right: 0; height: max(100%, var(--hm-fold)); z-index: -1; overflow: hidden; pointer-events: none;
@@ -227,7 +227,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-stage-box > * { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* Recent games: the chosen one grows and gets the accent ring; the stage follows it. */
 /* Room inside the scroller for the chosen tile to grow and for the shadows, so none of it is cut off. */
-.hm-rail { display: flex; align-items: flex-end; gap: 14px; margin: 12px -22px -28px; padding: 22px 22px 28px; overflow-x: auto; scrollbar-width: none; }
+.hm-rail { display: flex; align-items: flex-end; gap: 18px; margin: 12px -22px -28px; padding: 22px 22px 28px; overflow-x: auto; scrollbar-width: none; }
 .hm-rail-tile, .hm-rail-more { flex: none; width: var(--hm-tile); aspect-ratio: 1; padding: 0; border-radius: 16px; cursor: pointer; }
 .hm-rail-tile { position: relative; overflow: hidden; border: 0; background: #24282e; box-shadow: 0 8px 18px rgba(0,0,0,.3); outline: 3px solid transparent; outline-offset: 3px; transform-origin: 50% 100%;
   transition: transform .12s cubic-bezier(.2,.7,.2,1), outline-color .12s, box-shadow .12s; }

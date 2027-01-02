@@ -276,11 +276,9 @@ export function AppearanceSettings() {
             <i className={`live-swatch live-swatch-${kind}`} /><strong>{label}</strong><small>{note}</small></button>)}</div>
       </details> : null}
       <div className="background-row">
-        {background.kind !== 'none' ? <>
-          <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label>
-          <label title="Lower values let more of the background show through menus, cards and the sidebar.">Panel opacity<input type="range" min={20} max={100} step={5} value={background.panels} aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
-          <label><input type="checkbox" checked={background.motion} onChange={event => setBackground({ motion: event.target.checked })} />Motion</label>
-        </> : null}
+        {background.kind !== 'none' ? <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label> : null}
+        <label title={background.kind === 'none' ? 'Lower values turn menus, cards and the sidebar into frosted glass that blurs whatever is behind them.' : 'Lower values let more of the background show through menus, cards and the sidebar.'}>Panel opacity<input type="range" min={20} max={100} step={5} value={background.panels} aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
+        {background.kind !== 'none' ? <label><input type="checkbox" checked={background.motion} onChange={event => setBackground({ motion: event.target.checked })} />Motion</label> : null}
       </div>
       {videoError ? <p className="error-text">{videoError}</p> : null}
     </div>
@@ -494,7 +492,7 @@ function useGameLaunchOptions(game: Game | undefined, data: AppSnapshot): GameLa
 export interface HomeSpot { id: string; title: string; game?: Game; task?: DownloadTask }
 
 /** Home's recent games, most recent first. A game installing right now (not paused or waiting) counts as the most recent. */
-export function homeSpots(games: readonly Game[], downloads: readonly DownloadTask[], limit = 8): HomeSpot[] {
+export function homeSpots(games: readonly Game[], downloads: readonly DownloadTask[], limit = 12): HomeSpot[] {
   const task = downloads.find(item => item.status === 'running');
   const game = task ? games.find(item => item.id === task.gameId || Boolean(task.productId && item.storeId === task.productId)) : undefined;
   const installing: HomeSpot[] = task ? [{ id: game?.id ?? `install:${task.id}`, title: game?.title ?? task.title, game, task }] : [];
@@ -584,7 +582,7 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
         </div>
       </div>
       {box && spot ? <div className="hm-stage-box" key={spot.id} aria-hidden="true"><GameArt sources={[box]} title={spot.title} kind="poster" /></div> : null}
-      {spots.length > 1 ? <div className="hm-rail" role="group" aria-label="Recent games">
+      {spots.length > 0 ? <div className="hm-rail" role="group" aria-label="Recent games">
         {spots.map((item) => <button key={item.id} className={`hm-rail-tile${item.id === spot?.id ? ' selected' : ''}`} aria-pressed={item.id === spot?.id}
           aria-label={item.task ? `${item.title}, installing` : item.title} title={item.title} data-gamepad-key={`home-jump:${item.id}`} onFocus={() => choose(item)} onClick={() => choose(item, true)}>
           <GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task?.coverUrl]} title={item.title} kind="poster" />

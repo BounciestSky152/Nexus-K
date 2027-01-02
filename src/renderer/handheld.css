@@ -116,7 +116,7 @@ html[data-layout="handheld"] .search-box { width: min(500px, calc(var(--hh-vw) *
 html[data-layout="handheld"] .hm-stage .hm-title { font-size: clamp(36px, calc(var(--hh-vw) * .05), 60px); }
 /* Home on a handheld: the spotlight fills the screen under the tabs, with the next row just peeking in. */
 html[data-layout="handheld"] .home-page { --hm-fold: calc(var(--hh-vh, 100vh) - 108px); }
-html[data-layout="handheld"] .hm-stage { --hm-pad-top: 18px; --hm-pad-x: 28px; --hm-tile: 86px; min-height: max(400px, calc(var(--hh-vh) - 136px)); padding-bottom: 18px; }
+html[data-layout="handheld"] .hm-stage { --hm-pad-top: 18px; --hm-pad-x: 28px; --hm-tile: 112px; min-height: max(360px, var(--hm-fold)); padding-bottom: 18px; }
 html[data-layout="handheld"] .hm-stage-copy { max-width: min(600px, 66%); }
 html[data-layout="handheld"] .hm-stage .button-row { margin-top: 4px; }
 html[data-layout="handheld"] .hm-rail { gap: 12px; margin-top: 6px; }

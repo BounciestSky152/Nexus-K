@@ -39,6 +39,13 @@
 :root[data-background] .app-shell { position: relative; z-index: 1; background: transparent; }
 :root[data-background] .sidebar { backdrop-filter: blur(18px); }
 :root[data-background] .topbar { background: transparent; }
+:root[data-background="glass"]:not([data-theme="light"]) { background: #15171a; }
+:root[data-theme="light"][data-background="glass"] { background: #e2e4e7; }
+/* Frosted glass: panels blur and brighten whatever passes behind them, with or without a wallpaper. */
+:root[data-background] :is(.settings-card, .settings-nav, .download-item, .download-hero, .empty-strip, .toggle-row, .gd-facts, .gd-stat, .rp-pick, .queue-preview-card, .home-gamepass .catalog-empty, .library-card:hover, .library-card.selected) {
+  backdrop-filter: blur(20px) saturate(1.4); }
+:root[data-background="glass"] :is(.settings-card, .settings-nav, .download-item, .download-hero, .empty-strip, .toggle-row, .gd-facts, .gd-stat, .rp-pick, .queue-preview-card) {
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015) 60%); }
 
 .background-options { display: grid; gap: 12px; }
 .background-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

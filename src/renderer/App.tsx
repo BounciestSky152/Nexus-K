@@ -26,6 +26,7 @@ import { GamepadNavigation } from './GamepadNavigation';
 import { onRemotePlayEnded, releaseRemotePlay, RemotePlayPage, useRemotePlayStreaming } from './RemotePlay';
 import { PadGlyph } from './PadGlyph';
 import { HandheldTour, startTour, useTourRequests } from './HandheldTour';
+import { AccountSwitcher, ProfilePage, accountContextMenu, useAccountSwitcherRequests } from './Profile';
 import { useDebugCode } from './debug-code';
 import { onSteamDeck, usePadFamily } from './gamepads';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
@@ -96,7 +97,7 @@ function NavItem({ active, icon, label, badge, onClick, autoSelect = false }: {
 export function Sidebar({ data, page, go, openGame }: { data: AppSnapshot; page: Page; go: (page: Page) => void; openGame?: (id: string) => void }) {
   const account = data.auth.gamertag ?? data.auth.username ?? (data.auth.stored === true ? 'Microsoft account' : 'Sign in');
   return <aside className="sidebar">
-    <button className="account-summary" onClick={() => { showSettingsSection('account'); go('settings'); }}><AccountAvatar auth={data.auth} /><span><strong>{account}</strong><AccountMembership auth={data.auth} /></span><ChevronRight /></button>
+    <button className="account-summary" aria-current={page === 'profile' ? 'page' : undefined} title={`${account}: your profile. Right-click to switch accounts.`} onClick={() => go('profile')} onContextMenu={accountContextMenu}><AccountAvatar auth={data.auth} /><span><strong>{account}</strong><AccountMembership auth={data.auth} /></span><ChevronRight /></button>
     <nav><NavItem autoSelect active={page === 'home'} icon={<Home />} label="Home" onClick={() => go('home')} /><NavItem autoSelect active={page === 'library'} icon={<Library />} label="My Library" onClick={() => go('library')} /><NavItem autoSelect active={page === 'store'} icon={<Store />} label="Store" onClick={() => go('store')} /><NavItem autoSelect active={page === 'remote-play'} icon={<MonitorPlay />} label="Remote Play" onClick={() => go('remote-play')} /></nav>
     {data.games.length > 0 ? <div className="recents"><span>Most recent</span>{data.games.slice(0, 5).map(game => <button key={game.id} onClick={() => openGame ? openGame(game.id) : go('library')}><Cover game={game} /><GameTitle title={game.title} /></button>)}</div> : null}
     <div className="sidebar-bottom"><NavItem active={page === 'settings'} icon={<Cog />} label="Settings" onClick={() => go('settings')} /><InstallQueueShortcut downloads={data.downloads} games={data.games} active={page === 'downloads'} openQueue={() => go('downloads')} /></div>
@@ -112,7 +113,7 @@ export function HandheldBar({ data, page, go }: { data: AppSnapshot; page: Page;
   const progress = current && current.progress !== null && Number.isFinite(current.progress) ? Math.round(Math.max(0, Math.min(100, current.progress))) : undefined;
   const downloads = current ? `Downloads: ${tasks.length} in the queue${progress === undefined ? '' : `, ${progress}%`}` : 'Downloads';
   return <div className="handheld-bar">
-    <button className="handheld-account" title={account} aria-label={`${account}: account settings`} onClick={() => { showSettingsSection('account'); go('settings'); }}><AccountAvatar auth={data.auth} /></button>
+    <button className={`handheld-account${page === 'profile' ? ' active' : ''}`} title={account} aria-label={`${account}: your profile`} onClick={() => go('profile')} onContextMenu={accountContextMenu}><AccountAvatar auth={data.auth} /></button>
     <PadGlyph button="lb" hidden />
     <nav className="handheld-tabs" aria-label="Pages">{handheldPages.map(([id, label, icon]) => <NavItem key={id} autoSelect active={page === id} icon={icon} label={label} onClick={() => go(id)} />)}</nav>
     <PadGlyph button="rb" hidden />
@@ -2012,6 +2013,8 @@ export default function App() {
   const pageNow = useRef(page);
   pageNow.current = page;
   useDebugCode(() => pageNow.current === 'settings', () => { openDebugMenu(); setPage('settings'); });
+  const [switcher, setSwitcher] = useState(false);
+  useAccountSwitcherRequests(() => setSwitcher(true));
   const finishTour = () => { setTour('closed'); if (data.settings.handheldTour === 'pending') void window.launcher.updateSettings({ handheldTour: 'done' }).catch(() => undefined); };
 
   useEffect(() => {
@@ -2051,11 +2054,13 @@ export default function App() {
 
     <section className="content-shell">
       <header className="topbar">{handheld ? <HandheldBar data={data} page={page} go={setPage} /> : null}<TopStatus data={data} go={setPage} openGame={openLibraryGame} /></header>
-      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} openGame={openLibraryGame} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'remote-play' ? <RemotePlayPage toast={setToast} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
+      <div className="page-scroll">{page === 'profile' ? <ProfilePage data={data} avatar={<AccountAvatar auth={data.auth} large />} membership={data.auth.stored === true ? subscriptionBadge(data.auth.subscription) : undefined}
+        openSettings={() => { showSettingsSection('account'); setPage('settings'); }} openGame={openLibraryGame} /> : null}{page === 'home' ? <HomePage data={data} go={setPage} action={action} openGame={openLibraryGame} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'remote-play' ? <RemotePlayPage toast={setToast} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
       {handheld ? <HandheldGuide page={page} /> : null}
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
     {tourOpen ? <HandheldTour go={setPage} onDone={finishTour} /> : null}
+    {switcher ? <AccountSwitcher data={data} onClose={() => setSwitcher(false)} toast={setToast} /> : null}
   </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} release={releaseRemotePlay} page={delta => setPage(current => {
     const pages: Page[] = ['home', 'library', 'store', 'remote-play'];
     const index = pages.indexOf(current);

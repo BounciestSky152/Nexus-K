@@ -10,6 +10,7 @@ import './light-theme.css';
 import './panel-glass.css';
 import './ambient.css';
 import './settings.css';
+import './profile.css';
 import './handheld.css';
 
 applySavedTheme();

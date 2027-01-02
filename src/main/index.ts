@@ -8,12 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { interfaceScales, resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { AppSnapshot, AuthStatus, DownloadCancelOptions, DownloadTask, Game, UnfinishedInstall, UwpPackageRef, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
+import type { AppSnapshot, AuthStatus, MyProfile, SavedAccounts, DownloadCancelOptions, DownloadTask, Game, UnfinishedInstall, UwpPackageRef, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
 import type { StoreCollectionRequest } from '../shared/store-collections.js';
 import { downloadFailure, releaseVersion, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
-import { demoAccountLibrary, demoAccountProducts, demoDownloads, demoUnfinished, demoGames, demoLaunchOptions, demoLocales, demoSnapshot, type DemoArtwork } from '../shared/demo-data.js';
+import { demoAccountLibrary, demoAccountProducts, demoAccounts, demoProfile, demoDownloads, demoUnfinished, demoGames, demoLaunchOptions, demoLocales, demoSnapshot, type DemoArtwork } from '../shared/demo-data.js';
 import { backendLock, compareVersions } from './backend-package.js';
 import { BackendManager } from './backend.js';
 import { run, spawnTracked } from './process.js';
@@ -61,6 +61,7 @@ import { acceptSteamHandoff, captureSteamLaunchEnvironment, gameSteamContext, of
   steamOverlayFiltered, steamOverlayLibraries, type SteamGameContext, type SteamHandoff, type SteamLaunchEnvironment, type SteamLaunchLease } from './steam-launch-context.js';
 import { loadShortcutIcon } from './shortcut-icon.js';
 import { AccountProfile } from './account-profile.js';
+import { AccountPictures, parseSavedAccounts, savedAccountArgs, savedAccountName, type SavedAccountList } from './saved-accounts.js';
 import { AccountRefresh, readAccount } from './account-refresh.js';
 import { AccountLibrary } from './account-library.js';
 import { GameActivities, installedTitleId } from './game-activity.js';
@@ -111,6 +112,7 @@ let experimentalUwp: ExperimentalUwp | undefined;
 const sendUwpStatus = (status: unknown) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('experimental-uwp-status', status); };
 const storePackages = new StorePackages();
 let social: SocialServices | undefined;
+let accountPictures: AccountPictures | undefined;
 let keyringRelay: KeyringRelay | undefined;
 /**
  * Opens a file picker for a Nexus window. The overlay steps aside first: it is a transparent window
@@ -590,9 +592,11 @@ async function refreshInitialAccount(): Promise<void> {
   await refreshAccount();
 }
 
-async function runAuth(command: 'login' | 'logout', options: AuthOptions = {}): Promise<void> {
+/** Signs in, signs out, or switches to a saved account (`switch`, with `accounts.use`). `accounts.remember` keeps the
+ * current account for switching before signing in another. */
+async function runAuth(command: 'login' | 'logout' | 'switch', options: AuthOptions = {}, accounts: { use?: string; remember?: boolean } = {}): Promise<void> {
   ensureIdle();
-  const binary = requireBackend(command);
+  const binary = requireBackend(command === 'switch' ? 'savedAccounts' : command);
   if (options.player && !backend.current.capabilities.playerAccount) throw Error('Update the Nexus backend in Settings before using a separate Xbox player.');
   if (options.device && !backend.current.capabilities.logoutDevice) throw Error('Update the Nexus backend in Settings before removing this device.');
   const id = `auth-${randomUUID()}`;
@@ -610,7 +614,12 @@ async function runAuth(command: 'login' | 'logout', options: AuthOptions = {}): 
     if (shutdownStarted) throw Error('The launcher is closing.');
     await accountProfile.select(undefined);
     if (shutdownStarted) throw Error('The launcher is closing.');
+    if (command === 'login' && accounts.remember) {
+      const kept = await spawnTracked(binary, savedAccountArgs({ enable: true }), { maxOutput: 100_000, stdoutOnly: true }).result;
+      if (kept.code !== 0) throw Error('Nexus K couldn\u2019t keep your current account for switching, so it didn\u2019t sign in another one.');
+    }
     const tracked = command === 'login' ? startAuthTransport(binary, view, process.env, undefined, loginArgs(backend.current.capabilities, options.player === true, store.settings.signInLocale, app.getPreferredSystemLanguages()))
+      : command === 'switch' ? spawnTracked(binary, savedAccountArgs({ use: accounts.use }), { onLine: (line) => emitLog('auth', line) })
       : spawnTracked(binary, logoutArgs(backend.current.capabilities, options), { onLine: (line) => emitLog('auth', line) });
     operations.set(id, tracked.child);
     const result = await tracked.result;
@@ -619,9 +628,10 @@ async function runAuth(command: 'login' | 'logout', options: AuthOptions = {}): 
     authState = {
       ...authState,
       running: false,
-      lastAction: command,
+      lastAction: command === 'logout' ? 'logout' : 'login',
       lastResult: result.code === 0 ? 'success' : 'failed',
     };
+    if (result.code !== 0 && command === 'switch') throw Error('Nexus K couldn\u2019t switch to that account. Its sign-in may have expired: remove it and add it again.');
     if (result.code !== 0) throw new Error(`xodus-cli ${command} exited with code ${result.code}.`);
   } finally {
     operations.delete(id);
@@ -630,11 +640,61 @@ async function runAuth(command: 'login' | 'logout', options: AuthOptions = {}): 
   }
 }
 
-function requestAuth(command: 'login' | 'logout', options: AuthOptions = {}): Promise<void> {
+function requestAuth(command: 'login' | 'logout' | 'switch', options: AuthOptions = {}, accounts: { use?: string; remember?: boolean } = {}): Promise<void> {
   if (authJob) return Promise.reject(Error('A sign-in operation is already in progress.'));
-  const job = runAuth(command, options); authJob = job;
+  const job = runAuth(command, options, accounts); authJob = job;
   const clear = () => { if (authJob === job) authJob = undefined; };
   void job.then(clear, clear); return job;
+}
+
+async function readSavedAccounts(): Promise<SavedAccountList> {
+  const binary = requireBackend('savedAccounts');
+  if (!backend.current.capabilities.savedAccounts) throw Error('Update the Nexus backend in Settings to keep more than one account.');
+  const result = await spawnTracked(binary, savedAccountArgs(), { maxOutput: 100_000, stdoutOnly: true }).result;
+  if (result.code !== 0) throw Error('Nexus K couldn\u2019t read the saved accounts.');
+  return parseSavedAccounts(result.output);
+}
+
+/** The account switcher's list: the signed-in account first, then the others saved in Nexus K. */
+async function listSavedAccounts(): Promise<SavedAccounts> {
+  const current = authState.stored === true ? authState.username : undefined;
+  const live = accountProfile?.selected === current ? accountProfile?.value : undefined;
+  if (!backend.current.available || !backend.current.capabilities.savedAccounts) {
+    return { supported: false, enabled: false, accounts: current ? [{ username: current, active: true, gamertag: live?.gamertag, avatarDataUrl: live?.avatarDataUrl }] : [] };
+  }
+  const list = await readSavedAccounts();
+  const active = list.active ?? current;
+  const names = [...new Set([...active ? [active] : [], ...list.accounts])];
+  const pictures = await accountPictures?.get(names) ?? {};
+  return { supported: true, enabled: list.enabled, accounts: names.map(username => {
+    const seen = username === active && live ? live : pictures[username];
+    return { username, active: username === active, gamertag: seen?.gamertag, avatarDataUrl: seen?.avatarDataUrl };
+  }) };
+}
+
+async function switchSavedAccount(username: unknown): Promise<void> {
+  const list = await readSavedAccounts();
+  const name = savedAccountName(username, list);
+  if (name === (list.active ?? authState.username)) return;
+  await requestAuth('switch', {}, { use: name });
+}
+
+async function forgetSavedAccount(username: unknown): Promise<SavedAccounts> {
+  ensureIdle();
+  const list = await readSavedAccounts();
+  const name = savedAccountName(username, list);
+  if (name === (list.active ?? authState.username)) throw Error('This account is signed in. Switch to another account first, or sign out in Settings.');
+  const result = await spawnTracked(requireBackend('savedAccounts'), savedAccountArgs({ forget: name }), { maxOutput: 100_000, stdoutOnly: true }).result;
+  if (result.code !== 0) throw Error('Nexus K couldn\u2019t remove that account.');
+  await accountPictures?.forget(name);
+  return listSavedAccounts();
+}
+
+/** The signed-in player's Xbox profile and up to 24 recently played games. */
+async function myProfile(): Promise<MyProfile> {
+  if (!social || authState.stored !== true) throw Error('Sign in with your Microsoft account to see your Xbox profile.');
+  const [details, games] = await Promise.all([social.social.details('me'), social.social.games('me').then(result => result.items, () => [])]);
+  return { details, games: games.slice(0, 24) };
 }
 
 async function startInstall(request: InstallRequest, updateGame?: Game): Promise<string> {
@@ -1703,6 +1763,12 @@ function registerDemoIpc(catalogMarket: () => string): void {
   ipcMain.handle('runtime-install-nexus', () => {});
   ipcMain.handle('runtime-rollback-preview', () => {});
   ipcMain.handle('account-refresh', () => snapshot().auth);
+  let demoSaved = structuredClone(demoAccounts);
+  ipcMain.handle('my-profile', () => demoProfile(demoGames, demoArtwork));
+  ipcMain.handle('saved-accounts', () => demoSaved);
+  ipcMain.handle('saved-accounts-switch', () => new Promise(resolve => setTimeout(resolve, 700)));
+  ipcMain.handle('saved-accounts-add', () => {});
+  ipcMain.handle('saved-accounts-forget', (_event, username: unknown) => (demoSaved = { ...demoSaved, accounts: demoSaved.accounts.filter(account => account.active || account.username !== username) }));
   ipcMain.handle('keyring-check', () => ({ state: 'ready', gameMode: false, canStart: false, message: 'Sample system wallet is running and unlocked. No real keyring is accessed.' }));
   ipcMain.handle('keyring-start', () => ({ state: 'ready', gameMode: false, canStart: false, message: 'Demo mode does not start real services.' }));
   ipcMain.handle('check-launcher-update', () => snapshot().launcherUpdate);
@@ -1855,6 +1921,11 @@ function registerIpc(): void {
   });
   ipcMain.handle('login', (_event, options: unknown) => requestAuth('login', { player: authOptions(options).player }));
   ipcMain.handle('logout', (_event, options: unknown) => requestAuth('logout', authOptions(options)));
+  ipcMain.handle('saved-accounts', () => listSavedAccounts());
+  ipcMain.handle('saved-accounts-switch', (_event, username: unknown) => switchSavedAccount(username));
+  ipcMain.handle('saved-accounts-add', () => requestAuth('login', {}, { remember: true }));
+  ipcMain.handle('saved-accounts-forget', (_event, username: unknown) => forgetSavedAccount(username));
+  ipcMain.handle('my-profile', () => myProfile());
   ipcMain.handle('catalog-search', (_event, query: string, cursor?: string) => {
     return catalog.search(query, catalogMarket(), cursor);
   });
@@ -2416,7 +2487,15 @@ app.whenReady().then(async () => {
   // The portable profile never uses the keyring, so it starts no relay.
   if (!demoMode && credentialStore() === 'keyring') await startKeyringRelay();
   downloadCleanup = new DownloadCleanup(app.getPath('userData'));
-  accountProfile = new AccountProfile(app.getPath('userData'), scheduleSnapshot, dataUrl => {
+  accountPictures = new AccountPictures(path.join(app.getPath('userData'), 'account-pictures.json'));
+  // Each account's gamertag and picture, for the account switcher. With a separate Xbox player the profile is the
+  // player's, not the saved Store account's, so it isn't kept.
+  const profileChanged = () => {
+    scheduleSnapshot();
+    const value = accountProfile?.value, account = accountProfile?.selected;
+    if (value && account && account === authState.username) void accountPictures?.remember(account, value);
+  };
+  accountProfile = new AccountProfile(app.getPath('userData'), profileChanged, dataUrl => {
     try {
       const picture = nativeImage.createFromDataURL(dataUrl);
       if (picture.isEmpty()) return;

@@ -1,7 +1,7 @@
 import { readPads, usedKeyboard, usedPad } from './gamepads';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
-export type PadAction = Direction | 'accept' | 'back' | 'options' | 'search' | 'previous-page' | 'next-page';
+export type PadAction = Direction | 'accept' | 'back' | 'options' | 'search' | 'previous-page' | 'next-page' | 'context';
 type Rect = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 type Pad = { buttons: readonly { pressed: boolean; value: number }[]; axes: readonly number[] };
 const directions: Direction[] = ['up', 'down', 'left', 'right'];
@@ -50,8 +50,8 @@ export class PadInput {
   private repeatAt = 0;
   reset() { this.armed = false; this.previous = []; this.direction = undefined; this.repeatAt = 0; }
   poll(pad: Pad, now: number): { action?: PadAction; scroll: number } {
-    // B, A, X, LB, RB, Y, and Menu (≡), which opens options like X does.
-    const buttons = [1, 0, 2, 4, 5, 3, 9].map(index => pressed(pad, index));
+    // B, A, X, LB, RB, Y, Menu (≡), which opens options like X does, and View (⧉, the old Back button), a right-click.
+    const buttons = [1, 0, 2, 4, 5, 3, 9, 8].map(index => pressed(pad, index));
     const direction = padDirection(pad);
     const scroll = Math.abs(axis(pad, 3)) >= 0.3 ? axis(pad, 3) : 0;
     if (pressed(pad, 16)) { this.reset(); return { scroll: 0 }; } // Steam/Guide chords belong to Steam.
@@ -63,7 +63,7 @@ export class PadInput {
     const edge = buttons.findIndex((value, index) => value && !this.previous[index]);
     this.previous = buttons;
     let action: PadAction | undefined;
-    if (edge !== -1) action = (['back', 'accept', 'options', 'previous-page', 'next-page', 'search', 'options'] as const)[edge];
+    if (edge !== -1) action = (['back', 'accept', 'options', 'previous-page', 'next-page', 'search', 'options', 'context'] as const)[edge];
     if (direction !== this.direction) {
       this.direction = direction;
       this.repeatAt = now + 380;
@@ -338,6 +338,12 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   };
   const action = (value: PadAction) => {
     ensureFocus();
+    if (value === 'context') {
+      // View works like a right-click on what is focused: the account button opens the account switcher.
+      const element = focused();
+      if (element) { const rect = element.getBoundingClientRect(); element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 })); }
+      return;
+    }
     if (directions.includes(value as Direction)) {
       const element = focused();
       if (element) {

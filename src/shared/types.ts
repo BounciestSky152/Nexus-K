@@ -1,8 +1,8 @@
 export * from './xbox-social.js';
-import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerProfile, XboxRelationship, XboxRelationshipAction, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
+import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerDetails, XboxPlayerProfile, XboxProfileGame, XboxRelationship, XboxRelationshipAction, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
 import type { StoreCollectionRequest } from './store-collections.js';
 import type { FsrSettings } from './fsr.js';
-export type Page = 'home' | 'store' | 'library' | 'remote-play' | 'downloads' | 'settings';
+export type Page = 'home' | 'store' | 'library' | 'remote-play' | 'downloads' | 'settings' | 'profile';
 
 export interface BackendCapabilities {
   commands: string[];
@@ -25,6 +25,8 @@ export interface BackendCapabilities {
   logoutDevice?: boolean;
   /** `login --player` / `logout --player`: a separate Xbox player next to the Store account. */
   playerAccount?: boolean;
+  /** `saved-accounts`: keep several Microsoft accounts signed in and switch between them. */
+  savedAccounts?: boolean;
   /** `--credential-store portable`: keep the sign-in in a private folder instead of the system keyring. */
   portableCredentials?: boolean;
   /** `login --locale`: the language of Microsoft's sign-in pages. */
@@ -630,6 +632,16 @@ export interface LauncherApi {
   addSoundboardSound(): Promise<{ id: string; name: string } | undefined>;
   removeSoundboardSound(id: string): Promise<void>;
   getXboxPlayerProfile(xuid: string): Promise<XboxPlayerProfile>;
+  /** The signed-in player's full Xbox profile and recently played games. */
+  getMyProfile(): Promise<MyProfile>;
+  /** Every Microsoft account saved in Nexus K, for the account switcher. */
+  getSavedAccounts(): Promise<SavedAccounts>;
+  /** Makes a saved account the signed-in one. */
+  switchAccount(username: string): Promise<void>;
+  /** Signs in with another Microsoft account, keeping the current one to switch back to. */
+  addAccount(): Promise<void>;
+  /** Removes a saved account from Nexus K. */
+  forgetAccount(username: string): Promise<SavedAccounts>;
   /** Xbox players matching a gamertag, friends or not. */
   searchXboxPeople(query: string): Promise<XboxPeoplePage>;
   getXboxRelationship(xuid: string): Promise<XboxRelationship>;
@@ -639,3 +651,9 @@ export interface LauncherApi {
   getXboxSocialAccount(): Promise<string | undefined>;
 }
 export interface LauncherApi extends XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi {}
+
+/** A Microsoft account saved in Nexus K. Its gamertag and picture are the last ones seen while it was signed in. */
+export interface SavedAccount { username: string; gamertag?: string; avatarDataUrl?: string; active: boolean }
+/** `supported`: the backend can keep several accounts. `enabled`: accounts are being kept for switching. */
+export interface SavedAccounts { supported: boolean; enabled: boolean; accounts: SavedAccount[] }
+export interface MyProfile { details: XboxPlayerDetails; games: XboxProfileGame[] }

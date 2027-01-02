@@ -3,7 +3,7 @@
 // any account, backend or installed games. Store pages keep using the live
 // Microsoft Store catalog, and library covers are fetched from the Store by
 // the real Product IDs below. No real credentials, tokens or account data.
-import type { AccountLibraryPage, AppSnapshot, Game, GameLaunchOptions, UnfinishedInstall } from './types.js';
+import type { AccountLibraryPage, AppSnapshot, Game, GameLaunchOptions, MyProfile, SavedAccounts, UnfinishedInstall } from './types.js';
 
 export interface DemoArtwork { coverUrl?: string; heroUrl?: string }
 export interface DemoVersions {
@@ -76,7 +76,7 @@ export function demoSnapshot(versions: DemoVersions = { launcher: '0.0.0', backe
     games: structuredClone([...demoGames.slice(1, 2), ...demoGames.slice(0, 1), ...demoGames.slice(2)]).map((game) => ({ ...game, ...(game.storeId ? artwork.get(game.storeId) : undefined) })),
     downloads: structuredClone(demoDownloads).map((task) => ({ ...task, coverUrl: task.productId ? artwork.get(task.productId)?.coverUrl : undefined, heroUrl: task.productId ? artwork.get(task.productId)?.heroUrl : undefined })),
     settings: { installRoot: '/home/demo/Games/Xodus Nexus', market: 'US', parallelDownloads: 4, winePath: '', externalXodusRoot: '', runtimeRoot: '', verboseLogs: false, firstRunCompleted: true },
-    auth: { running: false, stored: true, username: 'sample@example.test', gamertag: 'NexusPlayer',
+    auth: { running: false, stored: true, username: 'sample@example.test', gamertag: 'NexusPlayer', avatarDataUrl: demoAccounts.accounts[0].avatarDataUrl,
       subscription: { status: 'active', productIds: ['CFQ7TTC0KGQ8'], checkedAt: new Date().toISOString() },
       lastResult: 'success', note: 'Demo mode: sample data only. Store pages show the live Microsoft Store catalog.' },
     launcherUpdate: { currentVersion: versions.launcher, checking: false, checkedAt: new Date().toISOString() },
@@ -87,3 +87,24 @@ export function demoSnapshot(versions: DemoVersions = { launcher: '0.0.0', backe
 
 export const demoLaunchOptions: GameLaunchOptions = { cloudSaves: true, vcInstall: true };
 export const demoLocales = ['en-US', 'en-GB', 'cs-CZ', 'de-DE', 'fr-FR', 'ja-JP'];
+
+/** A sample gamerpic: a colour gradient with a letter, so demo screenshots hold no real pictures. */
+const demoPicture = (from: string, to: string, letter: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="96" height="96" fill="url(#g)"/><text x="48" y="64" font-family="sans-serif" font-size="46" font-weight="700" fill="#fff" text-anchor="middle">${letter}</text></svg>`)}`;
+export const demoAccounts: SavedAccounts = { supported: true, enabled: true, accounts: [
+  { username: 'sample@example.test', gamertag: 'NexusPlayer', avatarDataUrl: demoPicture('#3ccf5a', '#0b5d1e', 'N'), active: true },
+  { username: 'fox@example.test', gamertag: 'PixelFox', avatarDataUrl: demoPicture('#ffa24c', '#c2372b', 'P'), active: false },
+  { username: 'wave@example.test', gamertag: 'KiloWave', avatarDataUrl: demoPicture('#8b6cff', '#2a2f9e', 'K'), active: false },
+] };
+export function demoProfile(games: readonly Game[], artwork: ReadonlyMap<string, DemoArtwork>): MyProfile {
+  const stats = [[850, 1000, 41, 50, 0], [1420, 1750, 63, 78, 2], [310, 1000, 14, 50, 5], [95, 1000, 5, 60, 9], [1000, 1000, 50, 50, 16], [455, 1250, 22, 75, 30]];
+  return {
+    details: { xuid: '2535400000000001', gamertag: 'NexusPlayer', gamerscore: '48210', isSelf: true, location: 'Prague', tenure: '9',
+      bio: 'Chasing every achievement in Forza and Sea of Thieves. Playing on Linux with Nexus K.',
+      colors: { primary: '#1f8f3a', secondary: '#0c3b18', tertiary: '#15612a' }, counts: { friends: 42, followers: 128, following: 87 } },
+    games: games.slice(0, 6).map((game, index) => {
+      const [current, total, unlocked, all, days] = stats[index % stats.length];
+      return { titleId: String(1700000000 + index), name: game.title, imageUrl: artwork.get(game.id)?.coverUrl, lastPlayed: new Date(Date.now() - days * 86_400_000 - 3_600_000).toISOString(),
+        currentGamerscore: current, totalGamerscore: total, achievementsUnlocked: unlocked, achievementsTotal: all };
+    }),
+  };
+}

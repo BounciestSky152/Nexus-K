@@ -56,7 +56,7 @@ export function HandheldTour({ go, onDone }: { go: (page: Page) => void; onDone:
       : { target: '.hm-welcome', title: 'Your games', body: <>Your games will line up here. Start by installing one from the Store, or import one you already have.</> },
     { target: '.handheld-downloads', title: 'Downloads', body: <>Installs and updates show their progress here. Select it to see the whole queue.</> },
     { target: '.handheld-guide', title: 'Button guide', body: <>This bar shows what the {keys ? 'keys do' : 'buttons do'} on every screen. <PadGlyph button="a" /> selects and <PadGlyph button="b" /> goes back{keys ? '; the arrow keys move around' : ''}.</> },
-    { target: '.handheld-account', title: 'Account and settings', body: <>Sign in with your Microsoft account, change the look, or switch to the desktop layout, all in Settings.</> },
+    { target: '.handheld-account', title: 'Your profile', body: <>Select your picture to see your Xbox profile. To switch accounts, {keys ? 'right-click it or press the menu key on it' : <>press <PadGlyph button="view" /> on it, or hold it</>}. Settings is at the top right.</> },
     { title: "You're all set", body: <>Enjoy your games. The button guide at the bottom is there whenever you need a reminder.</> },
   ];
   const step = steps[index], last = index === steps.length - 1;

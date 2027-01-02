@@ -40,6 +40,8 @@ export class AccountProfile {
     private normalize: (dataUrl: string) => string | undefined, private reader: Reader = readProfile) {
     this.file = path.join(userData, 'xbox-profile.json');
   }
+  /** The account the profile belongs to. */
+  get selected(): string | undefined { return this.account; }
   cancel(): void { this.generation++; this.controller?.abort(); this.controller = undefined; }
   async settled(): Promise<void> { await this.job; await this.disk; }
   private hash(account: string): string { return createHash('sha256').update(account).digest('hex'); }

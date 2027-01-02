@@ -39,6 +39,7 @@ export function parseBackendHelp(help: string): BackendCapabilities {
     externalAuth: /(?:^|\s)--external-webview-stdio(?:\s|$)/m.test(help),
     portableCredentials: /(?:^|\s)--credential-store(?:\s|$)/m.test(help),
     logout: commands.includes('logout'),
+    savedAccounts: commands.includes('saved-accounts'),
     download: commands.includes('download'),
     streaming: commands.includes('streaming'),
     run: commands.includes('run'),

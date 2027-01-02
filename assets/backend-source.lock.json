@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "version": "0.2.25",
+  "version": "0.2.26",
   "repository": "https://github.com/domsvoboda/nexus-backend.git",
-  "commit": "87f8d119a72853e174897046125fb96214534157",
-  "rust": "1.99.0",
-  "cargoLockSha256": "3fc5e41f87b0c076bde4dd5562e9b655ab039792e0f532983834cdff62b9c14a",
-  "patchId": "nexus-v0.2.25-k1",
+  "commit": "b109fdc9d8990eacd23a4536abade7f5e149ceb5",
+  "rust": "1.101.0",
+  "cargoLockSha256": "bd129094724a2e339492ae403418e6657519f6dae2d5322b43d0a7a27572b256",
+  "patchId": "nexus-v0.2.26-k1",
   "compatibility": "linux-run-v25",
   "patches": [
     {
@@ -23,6 +23,10 @@
     {
       "file": "xodus-game-invites.patch",
       "sha256": "61c6d20e7f7ed558bcb7577df67120b424f22439d0a3ca51921edb36a2bbe7f5"
+    },
+    {
+      "file": "xodus-security-updates.patch",
+      "sha256": "25aea09cd0fc4282aa537b8c137cb2796f06c64efe4f5b867704c3465d5501e2"
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accentPalette, contrast, readBackground, themeAccents } from './theme';
+import { accentPalette, applyBackground, contrast, readBackground, themeAccents, wantsDesktopGlass } from './theme';
 
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 const memory = (values: Record<string, string>) => ({ getItem: (key: string) => values[key] ?? null }) as Storage;
@@ -28,9 +28,30 @@ describe('background preference', () => {
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"image"}' })).kind).toBe('none');
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"image","image":"nexus-media://background/image-a.png"}' })).image).toBe('nexus-media://background/image-a.png');
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"seriesous"}' })).kind).toBe('seriesous');
-    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"aurora","dim":400}' }))).toEqual({ kind: 'aurora', dim: 90, motion: true, panels: 80, audio: false, volume: 60 });
+    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"aurora","dim":400}' }))).toEqual({ kind: 'aurora', dim: 90, motion: true, panels: 80, desktop: false, audio: false, volume: 60 });
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"waves","panels":5}' })).panels).toBe(20);
     expect(readBackground(memory({ 'xodus-nexus.background': 'nope' })).kind).toBe('none');
+  });
+
+  it('shows the desktop behind the glass only in a see-through window', () => {
+    const off = readBackground(memory({ 'xodus-nexus.background': '{"kind":"none","desktop":true,"panels":60}' }));
+    expect(off.desktop).toBe(true);
+    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"none","desktop":"yes"}' })).desktop).toBe(false);
+    expect(wantsDesktopGlass(off)).toBe(true);
+    expect(wantsDesktopGlass({ ...off, desktop: false })).toBe(false);
+    expect(wantsDesktopGlass({ ...off, kind: 'fusion' })).toBe(false);
+    const vars = new Map<string, string>();
+    const root = { dataset: {} as DOMStringMap, style: { setProperty: (name: string, value: string) => vars.set(name, value) } } as unknown as HTMLElement;
+    applyBackground(off, root, 'clear');
+    expect(root.dataset.background).toBe('glass');
+    expect(root.dataset.glass).toBe('clear');
+    expect(vars.get('--panel-opacity')).toBe('0.6');
+    applyBackground(off, root, 'off');
+    expect(root.dataset.background).toBe('glass');
+    expect(root.dataset.glass).toBeUndefined();
+    applyBackground({ ...off, kind: 'fusion' }, root, 'blurred');
+    expect(root.dataset.background).toBe('fusion');
+    expect(root.dataset.glass).toBeUndefined();
   });
 
   it('keeps the video sound setting and clamps its volume', () => {

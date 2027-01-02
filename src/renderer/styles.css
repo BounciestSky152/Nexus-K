@@ -235,12 +235,14 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-rail-more:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 /* Cinematic Home: the chosen game's art fills the first screen behind one big row of tiles and a short caption.
    The row sits in the lower middle, like a console's home screen; the rest of Home waits below the fold. */
-.hm-stage.cinematic { --hm-tile: clamp(168px, 13.5vw, 300px); justify-content: flex-end; padding-bottom: max(40px, 7vh); }
+.hm-stage.cinematic { --hm-tile: clamp(168px, min(16vw, 29vh), 300px); justify-content: flex-end; padding-bottom: max(40px, 7vh); }
 .hm-stage.cinematic .hm-stage-art::after { background:
   linear-gradient(0deg, rgba(10,12,15,.9) 0%, rgba(10,12,15,.55) 30%, rgba(10,12,15,.08) 58%, transparent 72%),
   linear-gradient(90deg, rgba(10,12,15,.35), transparent 45%); }
-.hm-stage.cinematic .hm-rail { gap: 32px; margin: 0 -22px; padding: 34px 22px 26px; }
-.hm-stage.cinematic .hm-rail-tile, .hm-stage.cinematic .hm-rail-more { border-radius: 18px; }
+/* The row never scrolls: few games get big tiles, and they shrink as the row fills so every game fits
+   (Home shows up to 8, or 6 on a handheld, plus All games). --hm-count is the number of tiles. */
+.hm-stage.cinematic .hm-rail { --hm-fit: calc(100% / (var(--hm-count, 9) + (var(--hm-count, 9) - 1) * .16)); column-gap: min(32px, var(--hm-fit) * .16); margin: 0 -22px; padding: 34px 22px 26px; overflow: visible; }
+.hm-stage.cinematic .hm-rail-tile, .hm-stage.cinematic .hm-rail-more { width: min(var(--hm-tile), var(--hm-fit)); border-radius: clamp(12px, 8%, 18px); }
 .hm-stage.cinematic .hm-rail-tile { box-shadow: 0 14px 30px rgba(0,0,0,.45); transform-origin: 50% 100%; }
 .hm-stage.cinematic .hm-rail-tile:not(.selected) { filter: brightness(.82); }
 .hm-stage.cinematic .hm-rail-tile.selected { transform: scale(1.12); box-shadow: 0 22px 44px rgba(0,0,0,.55), 0 0 34px rgba(var(--accent-rgb), .35); }
@@ -257,18 +259,15 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 :root[data-theme="light"] .hm-caption .hm-hint { color: var(--muted); }
 :root[data-theme="light"] .hm-details { border-color: rgba(15,23,42,.16); background: rgba(255,255,255,.7); color: #14171a; }
 /* Plain space between the spotlight and the first shelf. */
-.hm-stage + .section-title { margin-top: 46px; }
-/* Both shelves use the same card: square art that lifts on hover, a title and one line under it. */
-.hm-shelf { gap: 15px; }
-.hm-card, .home-gamepass .poster-card { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; display: grid; align-content: start; gap: 3px; }
-.hm-card-art, .home-gamepass .poster-card :is(.game-cover, .cover-placeholder) { position: relative; display: block; width: 100%; aspect-ratio: 1; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #24282e; outline: 2px solid transparent; outline-offset: 2px; transition: transform .08s, outline-color .08s; }
-.hm-card-art > :first-child { width: 100%; height: 100%; object-fit: cover; display: block; }
-:root .hm-card-art .state-pill { position: absolute; left: 8px; top: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
-:is(.hm-card, .home-gamepass .poster-card):hover :is(.hm-card-art, .game-cover, .cover-placeholder) { transform: translateY(-3px); outline-color: transparent; }
-:is(.hm-card, .home-gamepass .poster-card):focus-visible { outline: none; }
-:is(.hm-card, .home-gamepass .poster-card):focus-visible :is(.hm-card-art, .game-cover, .cover-placeholder) { outline-color: var(--green); }
-:is(.hm-card, .home-gamepass .poster-card) strong { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-:is(.hm-card small, .home-gamepass .poster-card > span) { margin: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-stage + .home-gamepass > .section-title:first-child { margin-top: 46px; }
+/* Game Pass cards: square art that lifts on hover, a title and one line under it. */
+.home-gamepass .poster-card { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; display: grid; align-content: start; gap: 3px; }
+.home-gamepass .poster-card :is(.game-cover, .cover-placeholder) { position: relative; display: block; width: 100%; aspect-ratio: 1; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background: #24282e; outline: 2px solid transparent; outline-offset: 2px; transition: transform .08s, outline-color .08s; }
+.home-gamepass .poster-card:hover :is(.game-cover, .cover-placeholder) { transform: translateY(-3px); outline-color: transparent; }
+.home-gamepass .poster-card:focus-visible { outline: none; }
+.home-gamepass .poster-card:focus-visible :is(.game-cover, .cover-placeholder) { outline-color: var(--green); }
+.home-gamepass .poster-card strong { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-gamepass .poster-card > span { margin: 0; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-gamepass .poster-card .gamepass-badge { justify-self: start; margin-top: 5px; padding: 1px 8px; font-size: 10px; }
 .home-gamepass .catalog-empty { min-height: 0; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; }
 .home-gamepass .catalog-empty > svg { flex: none; width: 20px; height: 20px; }
@@ -276,7 +275,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .home-gamepass .catalog-empty button.secondary { flex: none; margin: 0; }
 .hm-footnote { display: flex; align-items: center; gap: 8px; margin: 32px 0 0; color: var(--muted); font-size: 11px; }
 .hm-footnote svg { flex: none; width: 15px; height: 15px; }
-:root[data-theme="light"] .hm-card-art, :root[data-theme="light"] .home-gamepass .poster-card :is(.game-cover, .cover-placeholder), :root[data-theme="light"] .hm-rail-tile { background: #d7dade; }
+:root[data-theme="light"] .home-gamepass .poster-card :is(.game-cover, .cover-placeholder), :root[data-theme="light"] .hm-rail-tile { background: #d7dade; }
 /* Light: the art fades out sooner behind the dark text, and the stage's text and buttons follow the theme. */
 :root[data-theme="light"] .hm-stage-art { mask-image: linear-gradient(90deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,.42) 34%, #000 66%), linear-gradient(180deg, #000 0%, #000 54%, transparent 100%); mask-composite: intersect; }
 :root[data-theme="light"] .hm-stage-art::after { display: none; }

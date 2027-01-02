@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { HomePage, homeSpots } from './App';
 import { demoSnapshot } from '../shared/demo-data';
@@ -48,5 +48,26 @@ describe('Home while a game installs', () => {
     expect(paused).not.toContain('hm-bw');
     expect(paused).not.toContain('Installing now');
     expect(paused).toContain(`<h1 class="hm-title">${data.games[0].title}</h1>`);
+  });
+});
+
+describe('Home row', () => {
+  it('fits up to 8 recent games beside All games, 6 on a handheld, with no Recently installed shelf', () => {
+    const data = demoSnapshot();
+    data.games = Array.from({ length: 12 }, (_, index) => ({ ...data.games[0], id: `game-${index}`, title: `Game ${index}` }));
+    data.downloads = [];
+    const html = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
+    expect(html.match(/class="hm-rail-tile/g)).toHaveLength(8);
+    expect(html).toContain('--hm-count:9');
+    expect(html).not.toContain('Recently installed');
+    data.games = data.games.slice(0, 3);
+    expect(renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />)).toContain('--hm-count:4');
+    data.games = Array.from({ length: 12 }, (_, index) => ({ ...data.games[0], id: `game-${index}`, title: `Game ${index}` }));
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'xodus-nexus.layout' ? 'handheld' : null } });
+    try {
+      const handheld = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
+      expect(handheld.match(/class="hm-rail-tile/g)).toHaveLength(6);
+      expect(handheld).toContain('--hm-count:7');
+    } finally { vi.unstubAllGlobals(); }
   });
 });

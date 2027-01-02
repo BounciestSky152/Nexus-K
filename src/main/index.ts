@@ -54,6 +54,7 @@ import { resolvePackageFile } from './windows-path.js';
 import { downloadPackage, partialPackage } from './uwp-download.js';
 import { InstallQueue, assertActivityCompatible, assertInstallDestination, canonicalInstallPath, installPathsOverlap } from './install-queue.js';
 import { GameDisplayBlocker } from './game-display.js';
+import { desktopBlursGlass, relaunchArguments, requestBlurBehind } from './window-glass.js';
 import { GameShortcuts, shortcutArguments, shortcutInstanceData, shortcutInstanceRequest, type ShortcutDestination } from './game-shortcuts.js';
 import { ShortcutLaunch } from './shortcut-launch.js';
 import { acceptSteamHandoff, captureSteamLaunchEnvironment, gameSteamContext, offerSteamHandoff, steamGameEnvironment, steamHandoffRequest,
@@ -440,6 +441,15 @@ function requireBackend(command: keyof typeof backend.current.capabilities): str
     throw new Error(`The active Xodus backend does not support the ${String(command)} command.`);
   }
   return status.binaryPath;
+}
+
+/** The environment the launcher was started with, for starting it again. */
+function restoreExternalEnvironment(): void {
+  const externalEnvironment = externalLauncherEnvironment();
+  for (const key of ['FONTCONFIG_FILE', 'GTK_IM_MODULE', 'XODUS_NEXUS_STEAM_IME']) {
+    if (externalEnvironment[key] === undefined) delete process.env[key];
+    else process.env[key] = externalEnvironment[key];
+  }
 }
 
 function ensureIdle(mode?: 'install' | 'launch' | 'remove'): void {
@@ -1822,11 +1832,7 @@ function registerIpc(): void {
     if (!launcherUpdater.state.restartRequired || !launcherUpdater.targetPath) throw new Error('No launcher restart is pending.');
     // AppImage sets these again for the new mount. Do not reuse the old mount.
     for (const key of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete process.env[key];
-    const externalEnvironment = externalLauncherEnvironment();
-    for (const key of ['FONTCONFIG_FILE', 'GTK_IM_MODULE', 'XODUS_NEXUS_STEAM_IME']) {
-      if (externalEnvironment[key] === undefined) delete process.env[key];
-      else process.env[key] = externalEnvironment[key];
-    }
+    restoreExternalEnvironment();
     app.relaunch({ execPath: launcherUpdater.targetPath, args: [] }); app.quit();
   });
   ipcMain.handle('check-game-updates', (_event, id?: string) => {
@@ -2264,6 +2270,8 @@ async function createWindow(): Promise<void> {
   // when it is still on a connected display, otherwise center on the primary.
   // Gaming Mode must not read desktop placement, and must not save over it.
   const windowState = hiddenCapture || gamingMode ? undefined : readWindowState();
+  // A window is only see-through if created so; Gaming Mode has no desktop behind it.
+  const glass = !hiddenCapture && !gamingMode && store.settings.windowGlass === true;
   const bounds = windowState && restoredBoundsOnScreen(windowState)
     ? windowState
     : { x: undefined as number | undefined, y: undefined as number | undefined,
@@ -2282,7 +2290,9 @@ async function createWindow(): Promise<void> {
     y: bounds.y,
     minWidth: 800,
     minHeight: 600,
-    backgroundColor: '#080a0c',
+    // Frosted glass (Background Off with see-through panels) needs a see-through window.
+    backgroundColor: glass ? '#00000000' : '#080a0c',
+    transparent: glass,
     title: 'Nexus K',
     icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)),
     autoHideMenuBar: true,
@@ -2294,9 +2304,10 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       offscreen: hiddenCapture,
-      additionalArguments: handheldDevice() ? ['--xodus-handheld'] : [],
+      additionalArguments: [...handheldDevice() ? ['--xodus-handheld'] : [], ...glass ? [desktopBlursGlass() ? '--xodus-glass=blurred' : '--xodus-glass=clear'] : gamingMode ? ['--xodus-glass=unsupported'] : []],
     },
   });
+  if (glass) requestBlurBehind(mainWindow.getNativeWindowHandle());
   if (gamingMode) {
     // Remove the Electron File/Edit menu and its Alt accelerator entirely.
     mainWindow.setMenu(null);
@@ -2424,6 +2435,15 @@ app.whenReady().then(async () => {
   overlay.setShortcut(store.settings.overlayShortcut);
   overlay.setAlways(store.settings.overlayAlways === true);
   ipcMain.handle('overlay-hide', () => overlay?.hide());
+  ipcMain.handle('window-glass', async (_event, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') throw Error('Invalid window glass setting.');
+    if ((store.settings.windowGlass === true) !== enabled) await store.setSettings({ windowGlass: enabled });
+  });
+  ipcMain.handle('relaunch-launcher', () => {
+    if (!demoMode) ensureIdle();
+    restoreExternalEnvironment();
+    app.relaunch({ args: relaunchArguments(process.argv.slice(1)) }); app.quit();
+  });
   ipcMain.handle('overlay-show', () => overlay?.show());
   ipcMain.handle('overlay-rebind', () => overlay?.rebind() ?? '');
   experimentalUwp = new ExperimentalUwp(path.join(app.getPath('userData'), 'wine-pogue'));

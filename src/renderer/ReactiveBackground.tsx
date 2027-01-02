@@ -41,373 +41,330 @@ const rippleBoost = (frame: Frame, x: number, y: number) => frame.ripples.reduce
 }, 0);
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
-/** Smooth 0..1 ramp from a to b (a may be greater than b for a falling ramp). */
-const ramp = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = ([r, g, b]: Rgb, t: number, to = 255): Rgb => [r + (to - r) * t, g + (to - g) * t, b + (to - b) * t];
 const scaled = ([r, g, b]: Rgb, k: number): Rgb => [r * k, g * k, b * k];
 
-/** Soft haze: tileable value noise, tinted once per accent/theme and scrolled as an image. */
-function hazeTexture(rgb: Rgb, light: boolean): HTMLCanvasElement {
-  const W = 256, H = 128, canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
-  const c = canvas.getContext('2d')!, image = c.createImageData(W, H), next = random(0x4a2e);
-  const octaves = [[6, 3, .6], [12, 6, .28], [24, 12, .12]] as const;
-  const lattices = octaves.map(([gx, gy]) => Array.from({ length: gx * gy }, next));
-  const smooth = (t: number) => t * t * (3 - 2 * t);
-  const tint = light ? [255, 255, 255] : scaled(rgb, .32).map(v => v + 8);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let v = 0;
-    octaves.forEach(([gx, gy, weight], o) => {
-      const fx = x / W * gx, fy = y / H * gy, ix = Math.floor(fx), iy = Math.floor(fy), tx = smooth(fx - ix), ty = smooth(fy - iy);
-      const at = (i: number, j: number) => lattices[o][(j % gy) * gx + (i % gx)];
-      const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * tx, bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * tx;
-      v += (top + (bottom - top) * ty) * weight;
+/** A livelier, brighter take on the accent for glowing light: more saturated, never dim. */
+function vivid([r, g, b]: Rgb): Rgb {
+  const mean = (r + g + b) / 3;
+  const spread = ([r, g, b] as Rgb).map(value => Math.max(0, Math.min(255, mean + (value - mean) * 1.4))) as Rgb;
+  const peak = Math.max(...spread, 1);
+  return spread.map(value => Math.min(255, value * Math.max(1, 200 / peak))) as Rgb;
+}
+
+/**
+ * Fusion (original Xbox era): cells of glowing green plasma drift through a dark chamber. Where two meet
+ * they fuse into one, and later pull apart again; each carries a bright nucleus. The pointer draws the
+ * cells gently towards it; clicks, keys and controller moves push them apart and make every nucleus flare.
+ */
+function fusion(): Scene {
+  const next = random(0xf05e);
+  // Slow, never-repeating paths (two waves per axis), so the cells wander the whole screen and cross often.
+  const cells = Array.from({ length: 14 }, (_, i) => {
+    const r = i < 4 ? .22 + next() * .06 : i < 9 ? .14 + next() * .06 : .08 + next() * .05;
+    return {
+      ux: .1 + ((i * .37 + next() * .2) % 1) * .8, uy: .15 + next() * .7,
+      ax: .1 + next() * .16, ay: .08 + next() * .14, bx: .04 + next() * .08, by: .04 + next() * .08,
+      fx: .035 + next() * .06, fy: .03 + next() * .06, gx: .07 + next() * .09, gy: .06 + next() * .09,
+      px: next() * 6.283, py: next() * 6.283, qx: next() * 6.283, qy: next() * 6.283,
+      r, breathe: .5 + next() * .7, phase: next() * 6.283,
+    };
+  });
+  const motes = Array.from({ length: 48 }, () => ({ x: next(), y: next(), depth: .3 + next() * .7, drift: next() * 6.283, twinkle: next() * 6.283 }));
+  // Faint, far-off cells in the haze behind, for depth.
+  const ghosts = Array.from({ length: 6 }, () => ({ x: next(), y: next(), r: .12 + next() * .14, speed: .02 + next() * .03, phase: next() * 6.283 }));
+  const grid = document.createElement('canvas'), bloom = document.createElement('canvas');
+  const gctx = grid.getContext('2d'), bctx = bloom.getContext('2d');
+  let field = new Float32Array(0), image: ImageData | undefined, waveX = new Float32Array(0), waveY = new Float32Array(0);
+  let lut = new Uint8ClampedArray(0), lutKey = '';
+  const LUT_SIZE = 512, LUT_SCALE = 256, SURFACE = .5;
+  const smooth = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+  // Field value to colour: a faint halo outside each cell, a bright membrane at its surface and glowing
+  // plasma inside that grows hotter towards the nuclei.
+  function buildLut(rgb: Rgb, light: boolean) {
+    const glow = vivid(rgb), table = new Uint8ClampedArray(LUT_SIZE * 4);
+    const rim: Rgb = light ? mix(glow, .25, 0) : mix(glow, .5);
+    for (let i = 0; i < LUT_SIZE; i++) {
+      const v = i / LUT_SCALE;
+      const inside = smooth(SURFACE - .024, SURFACE + .024, v);
+      const membrane = Math.exp(-(((v - SURFACE - .036) / .06) ** 2));
+      // Dim just inside the membrane, hotter and whiter towards the middle, like a lit lens.
+      const heat = smooth(SURFACE, 1.25, v);
+      const halo = (1 - inside) * (light ? .18 : .45) * (Math.min(1, v / SURFACE) ** 3);
+      const plasma: Rgb = light ? mix(glow, .7 - heat * .45) : mix(glow, .05 + heat * .55);
+      const body = light ? .22 + heat * .45 : .16 + heat * .62;
+      const cell: Rgb = plasma.map((value, c) => value + (rim[c] - value) * membrane) as Rgb;
+      const alpha = inside * Math.max(body, membrane * (light ? .8 : .95)) + halo;
+      const color: Rgb = cell.map((value, c) => glow[c] + (value - glow[c]) * inside) as Rgb;
+      table.set([color[0], color[1], color[2], alpha * 255], i * 4);
+    }
+    return table;
+  }
+
+  return f => {
+    const { ctx, w, h, size, rgb, light, time, energy } = f;
+    if (!gctx) return;
+    const glow = vivid(rgb);
+    const key = `${rgb.join()}:${light}`;
+    if (key !== lutKey) { lut = buildLut(rgb, light); lutKey = key; }
+
+    // The chamber: deep green-black, lit softly from the upper left.
+    const back = ctx.createRadialGradient(w * .42, h * .38, 0, w * .5, h * .5, Math.hypot(w, h) * .62);
+    back.addColorStop(0, light ? '#f4f7f3' : rgba(scaled(glow, .16), 1));
+    back.addColorStop(1, light ? '#dfe5df' : rgba(scaled(glow, .03), 1));
+    ctx.fillStyle = back; ctx.fillRect(0, 0, w, h);
+    for (const ghost of ghosts) {
+      const x = (ghost.x + Math.sin(time * ghost.speed + ghost.phase) * .12 + (f.px - .5) * .015) * w;
+      const y = (ghost.y + Math.cos(time * ghost.speed * .8 + ghost.phase) * .1) * h, radius = ghost.r * size;
+      const haze = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      haze.addColorStop(0, rgba(glow, light ? .1 : .09)); haze.addColorStop(.6, rgba(glow, light ? .04 : .035)); haze.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = haze; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+
+    // Specks drifting up through the chamber, behind the cells.
+    ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+    for (const mote of motes) {
+      const y = ((mote.y - time * .006 * mote.depth) % 1 + 1) % 1;
+      const x = mote.x + Math.sin(time * .2 + mote.drift) * .015 + (f.px - .5) * .02 * mote.depth;
+      const alpha = (.18 + .22 * Math.sin(time * 1.1 + mote.twinkle)) * mote.depth;
+      const radius = size * (.0015 + .0025 * mote.depth);
+      ctx.fillStyle = rgba(light ? scaled(glow, .6) : mix(glow, .4), alpha * (light ? .7 : 1));
+      ctx.beginPath(); ctx.arc(x * w, y * h, radius, 0, 6.283); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Where each cell is now: its own path, drawn towards the pointer, pushed away by recent clicks.
+    const placed = cells.map(cell => {
+      let x = w * (cell.ux + cell.ax * Math.sin(time * cell.fx + cell.px) + cell.bx * Math.sin(time * cell.gx + cell.qx));
+      let y = h * (cell.uy + cell.ay * Math.sin(time * cell.fy + cell.py) + cell.by * Math.sin(time * cell.gy + cell.qy));
+      const pull = Math.exp(-((Math.hypot(f.px * w - x, f.py * h - y) / (size * .5)) ** 2)) * .07;
+      x += (f.px * w - x) * pull; y += (f.py * h - y) * pull;
+      let flare = 0;
+      for (const ripple of f.ripples) {
+        const dx = x - ripple.x * w, dy = y - ripple.y * h, distance = Math.hypot(dx, dy) || 1;
+        const reach = Math.exp(-((distance / (size * .55)) ** 2)) * ripple.strength;
+        const push = size * .07 * reach * Math.sin(Math.min(1, ripple.age) * Math.PI);
+        x += dx / distance * push; y += dy / distance * push;
+        flare += reach * (1 - ripple.age);
+      }
+      const radius = size * cell.r * (1 + .07 * Math.sin(time * cell.breathe + cell.phase));
+      return { x, y, radius, flare, cell };
     });
-    const i = (y * W + x) * 4;
-    image.data[i] = tint[0]; image.data[i + 1] = tint[1]; image.data[i + 2] = tint[2];
-    image.data[i + 3] = clamp01((v - .38) * 2.1) * 255;
+
+    // The plasma: a field summed from every cell at a lower resolution, coloured through the table and
+    // smoothly scaled up. Cells fuse wherever their fields overlap past the surface level.
+    const step = Math.max(1.5, size / 380);
+    const gw = Math.ceil(w / step) + 1, gh = Math.ceil(h / step) + 1;
+    if (grid.width !== gw || grid.height !== gh || !image) {
+      grid.width = gw; grid.height = gh; field = new Float32Array(gw * gh); image = gctx.createImageData(gw, gh);
+      waveX = new Float32Array(gw); waveY = new Float32Array(gh);
+    }
+    field.fill(0);
+    for (const { x, y, radius } of placed) {
+      const gx = x / step, gy = y / step, gr = radius / step, gr2 = gr * gr;
+      const x0 = Math.max(0, Math.floor(gx - gr - 1)), x1 = Math.min(gw - 1, Math.ceil(gx + gr));
+      const y0 = Math.max(0, Math.floor(gy - gr - 1)), y1 = Math.min(gh - 1, Math.ceil(gy + gr));
+      for (let row = y0; row <= y1; row++) {
+        const dy = row + .5 - gy, dy2 = dy * dy;
+        if (dy2 >= gr2) continue;
+        const offset = row * gw;
+        for (let column = x0; column <= x1; column++) {
+          const dx = column + .5 - gx, q = (dx * dx + dy2) / gr2;
+          if (q < 1) { const k = 1 - q; field[offset + column] += k * k; }
+        }
+      }
+    }
+    // Slow swirls inside the plasma.
+    const wave = 6.283 / (size * .32);
+    for (let column = 0; column < gw; column++) waveX[column] = Math.sin(column * step * wave + time * .5);
+    for (let row = 0; row < gh; row++) waveY[row] = Math.sin(row * step * wave * 1.3 - time * .37);
+    const data = image.data;
+    for (let row = 0, i = 0; row < gh; row++) {
+      const swirl = waveY[row] * .07;
+      for (let column = 0; column < gw; column++, i++) {
+        const value = field[i];
+        if (value < .015) { data[i * 4 + 3] = 0; continue; }
+        const shaped = value + swirl * waveX[column] * Math.min(1, value * 1.6);
+        const index = Math.max(0, Math.min(LUT_SIZE - 1, (shaped * LUT_SCALE) | 0)) * 4;
+        data[i * 4] = lut[index]; data[i * 4 + 1] = lut[index + 1]; data[i * 4 + 2] = lut[index + 2]; data[i * 4 + 3] = lut[index + 3];
+      }
+    }
+    gctx.putImageData(image, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    // Bloom: the plasma, blurred and added back, so membranes and cores glow into the dark.
+    if (!light && bctx) {
+      if (bloom.width !== gw || bloom.height !== gh) { bloom.width = gw; bloom.height = gh; }
+      bctx.clearRect(0, 0, gw, gh); bctx.filter = `blur(${Math.max(2, 7 / step)}px)`; bctx.drawImage(grid, 0, 0); bctx.filter = 'none';
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .55;
+      ctx.drawImage(bloom, 0, 0, gw * step, gh * step);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(grid, 0, 0, gw * step, gh * step);
+
+    // Nuclei: a hot core in every cell, wobbling gently, flaring on input.
+    ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+    for (const { x, y, radius, flare, cell } of placed) {
+      const intensity = Math.min(1.6, (.5 + energy * .35 + flare * .8) * (.85 + .15 * Math.sin(time * 1.7 + cell.phase)));
+      const nx = x + Math.sin(time * .9 + cell.phase) * radius * .06, ny = y + Math.cos(time * .7 + cell.phase) * radius * .06;
+      const core = radius * .4;
+      const nucleus = ctx.createRadialGradient(nx, ny, 0, nx, ny, core);
+      if (light) {
+        nucleus.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, .85 * intensity)})`);
+        nucleus.addColorStop(.18, rgba(mix(glow, .35), .7 * intensity));
+        nucleus.addColorStop(.55, rgba(glow, .22 * intensity));
+      } else {
+        nucleus.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, .8 * intensity)})`);
+        nucleus.addColorStop(.14, rgba(mix(glow, .45), .65 * intensity));
+        nucleus.addColorStop(.5, rgba(glow, .2 * intensity));
+      }
+      nucleus.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = nucleus; ctx.beginPath(); ctx.arc(nx, ny, core, 0, 6.283); ctx.fill();
+    }
+    // Fusion: a flash where two cells' membranes first join, fading as they become one.
+    for (let a = 0; a < placed.length; a++) {
+      for (let b = a + 1; b < placed.length; b++) {
+        const one = placed[a], two = placed[b];
+        const distance = Math.hypot(one.x - two.x, one.y - two.y), touch = (one.radius + two.radius) * .56;
+        const spark = Math.exp(-(((distance - touch) / (size * .035)) ** 2)) * (.55 + energy * .3);
+        if (spark < .04) continue;
+        const t = one.radius / (one.radius + two.radius), x = one.x + (two.x - one.x) * t, y = one.y + (two.y - one.y) * t;
+        const reach = Math.min(one.radius, two.radius) * .45;
+        const flash = ctx.createRadialGradient(x, y, 0, x, y, reach);
+        flash.addColorStop(0, light ? rgba(mix(glow, .2, 0), .5 * spark) : `rgba(255, 255, 255, ${.55 * spark})`);
+        flash.addColorStop(.3, rgba(light ? glow : mix(glow, .4), .35 * spark)); flash.addColorStop(1, rgba(glow, 0));
+        ctx.fillStyle = flash; ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    const vignette = ctx.createRadialGradient(w / 2, h / 2, size * .35, w / 2, h / 2, Math.hypot(w, h) * .62);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)'); vignette.addColorStop(1, light ? 'rgba(210, 218, 210, .55)' : 'rgba(0, 0, 0, .6)');
+    ctx.fillStyle = vignette; ctx.fillRect(0, 0, w, h);
+  };
+}
+
+/** Brushed steel: long horizontal grain with slow banding, tileable in both directions. */
+function brushedTexture(light: boolean): HTMLCanvasElement {
+  const W = 512, H = 256, canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d');
+  if (!c) return canvas;
+  const image = c.createImageData(W, H), next = random(0xb1ade), row = new Float32Array(W), K = 28;
+  for (let y = 0; y < H; y++) {
+    const band = .035 * Math.sin(y / H * 6.283 * 2 + 1.3) + .025 * Math.sin(y / H * 6.283 * 7 + .4) + (next() - .5) * .05;
+    for (let x = 0; x < W; x++) row[x] = next();
+    let sum = 0;
+    for (let k = -K; k <= K; k++) sum += row[(k + W) % W];
+    for (let x = 0; x < W; x++) {
+      const grain = (sum / (2 * K + 1) - .5) * 2.4 + (row[x] - .5) * .06;
+      sum += row[(x + K + 1) % W] - row[(x - K + W) % W];
+      const v = .5 + band + grain;
+      const tone = light ? 188 + v * 50 : 96 + v * 64;
+      const i = (y * W + x) * 4;
+      image.data[i] = tone - 4; image.data[i + 1] = tone; image.data[i + 2] = tone + 6; image.data[i + 3] = 255;
+    }
   }
   c.putImageData(image, 0, 0);
   return canvas;
 }
 
 /**
- * Fusion (original Xbox era): a plasma core in a hazy chamber, fed by ribbed glass conduits that spiral
- * in from the dark over a honeycomb floor. Energy beads run down the conduits into the core. Moving the
- * pointer orbits the camera; clicks and keys send a surge down every conduit, flare the core, and light
- * the floor tiles under the click.
+ * Metal (Xbox 360 blades era): brushed-steel blades stacked from the right, each with a bevelled, curved
+ * edge lit by a strip of accent light. The light catches the grain where the pointer is; clicks and keys
+ * slide the next blade forward.
  */
-function fusion(): Scene {
-  type Pulse = { s: number; speed: number; strength: number };
-  type Point = { x: number; y: number; z: number; k: number };
-  const next = random(0x5eed);
-  const D = 6.6, FLOOR = -1.75, CORE = .62, HEX = .46, SAMPLES = 72, CHUNK = 4;
-  const tubes = Array.from({ length: 7 }, (_, i) => {
-    const endY = (next() - .5) * .75;
-    return {
-      start: i / 7 * Math.PI * 2 + (next() - .5) * .6, reach: 4.4 + next() * 2.6, height: -1.2 + next() * 3, endY,
-      endR: Math.sqrt(CORE * CORE - endY * endY) * .95, turns: (.3 + next() * .35) * (i % 2 ? -1 : 1),
-      radius: .06 + next() * .03, phase: next() * 10, timer: next() * 2,
-      pulses: [0, 1, 2].map(() => ({ s: next(), speed: .2, strength: .8 })) as Pulse[],
-    };
-  });
-  const cells: { x: number; z: number; d: number; seed: number; corners: [number, number][] }[] = [];
-  for (let q = -13; q <= 13; q++) for (let r = -13; r <= 13; r++) {
-    const x = HEX * Math.sqrt(3) * (q + r / 2), z = HEX * 1.5 * r, d = Math.hypot(x, z);
-    if (d < 8) cells.push({ x, z, d, seed: next() * 100, corners: Array.from({ length: 6 }, (_, k) => [x + Math.cos(Math.PI / 6 + k * Math.PI / 3) * HEX * .9, z + Math.sin(Math.PI / 6 + k * Math.PI / 3) * HEX * .9] as [number, number]) });
-  }
-  const motes = Array.from({ length: 80 }, () => ({ a: next() * Math.PI * 2, r: 1 + next() * 4.5, y: FLOOR + next() * 4.6, size: .6 + next() * 1.1, twinkle: next() * 6 }));
-  const blobs = Array.from({ length: 3 }, (_, i) => ({ speed: .35 + i * .13, phase: i * 2.1, size: .42 + next() * .2 }));
-  const arcs = Array.from({ length: 5 }, (_, i) => ({ angle: i / 5 * Math.PI * 2 + next() * 1.2, speed: (.25 + next() * .6) * (next() < .5 ? -1 : 1), bend: (.35 + next() * .8) * (next() < .5 ? -1 : 1), reach: .6 + next() * .35, phase: next() * 10, flicker: 4 + next() * 5 }));
-  const floods = new WeakMap<Ripple, { x: number; z: number }>();
-  let haze: HTMLCanvasElement | undefined, hazeKey = '', flare = 0;
-
-  return f => {
-    const { ctx, w, h, size, rgb, light, time, dt, energy } = f;
-    const glow: GlobalCompositeOperation = light ? 'source-over' : 'lighter';
-    const bright = mix(rgb, .6), vivid = rgb.map(v => Math.min(255, v * 1.18)) as Rgb, hot = mix(rgb, .78);
-    const key = `${rgb.join()}|${light}`;
-    if (key !== hazeKey) { haze = hazeTexture(rgb, light); hazeKey = key; }
-
-    // Camera: a slow orbit, steered by the pointer.
-    const yaw = time * .03 + (f.px - .5) * .6, pitch = .17 + (f.py - .5) * .16;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const F = size * 1.32, ox = w / 2, oy = h * .47;
-    const project = (x: number, y: number, z: number): Point => {
-      const x1 = x * cy + z * sy, z1 = -x * sy + z * cy, y2 = y * cp + z1 * sp, z2 = -y * sp + z1 * cp + D, k = F / Math.max(.3, z2);
-      return { x: ox + x1 * k, y: oy - y2 * k, z: z2, k };
-    };
-    const floorAt = (sx: number, sy2: number) => {
-      const dx = (sx - ox) / F, dy = -(sy2 - oy) / F, dirY = dy * cp - sp, dirZ = dy * sp + cp;
-      if (dirY > -.01) return { x: 0, z: 0 };
-      const t = (FLOOR - D * sp) / dirY, x1 = dx * t, z1 = -D * cp + dirZ * t;
-      return t > 0 && t < 40 ? { x: x1 * cy - z1 * sy, z: x1 * sy + z1 * cy } : { x: 0, z: 0 };
-    };
-
-    // Energy: ambient beads, a surge down every conduit per click or key, and the core's flare.
-    for (const ripple of f.ripples) if (!floods.has(ripple)) {
-      floods.set(ripple, floorAt(ripple.x * w, ripple.y * h));
-      for (const tube of tubes) tube.pulses.push({ s: next() * .06, speed: .5 + next() * .2, strength: .9 + ripple.strength * .8 });
-      flare = Math.min(2, flare + ripple.strength * .25);
-    }
-    for (const tube of tubes) {
-      tube.timer -= dt;
-      if (dt && tube.timer <= 0) { tube.pulses.push({ s: 0, speed: .16 + next() * .08, strength: .6 + next() * .4 }); tube.timer = 1.8 + next() * 2.6; }
-      for (const pulse of tube.pulses) pulse.s += pulse.speed * dt * (.55 + energy * .7);
-      for (const done of tube.pulses.filter(pulse => pulse.s >= 1)) flare = Math.min(2, flare + done.strength * .1);
-      tube.pulses = tube.pulses.filter(pulse => pulse.s < 1).slice(-10);
-    }
-    flare *= Math.exp(-dt * 1.7);
-    const charge = .75 + energy * .35 + flare * .45;
-
-    // Chamber: deep gradient, a glow around the core, and haze behind everything.
-    const core = project(0, 0, 0), R = CORE * core.k * (1 + .025 * Math.sin(time * 2.1) + flare * .05);
-    const horizon = clamp01((oy - sp / cp * F) / h);
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    if (light) { sky.addColorStop(0, '#f3f6f1'); sky.addColorStop(horizon, rgba(mix(rgb, .82), 1)); sky.addColorStop(1, '#d4ddd0'); }
-    else { sky.addColorStop(0, rgba(scaled(rgb, .03), 1)); sky.addColorStop(horizon, rgba(scaled(rgb, .13), 1)); sky.addColorStop(1, rgba(scaled(rgb, .04), 1)); }
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-    const aura = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, size * .95);
-    aura.addColorStop(0, rgba(rgb, (light ? .22 : .2) * charge)); aura.addColorStop(1, rgba(rgb, 0));
-    ctx.globalCompositeOperation = glow; ctx.fillStyle = aura; ctx.fillRect(0, 0, w, h);
-    const drawHaze = (alpha: number, speed: number, stretch: number, y: number) => {
-      if (!haze) return;
-      const width = w * stretch, offset = (time * speed * w) % width;
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = alpha;
-      ctx.drawImage(haze, -offset, y, width, h); ctx.drawImage(haze, width - offset, y, width, h);
-      ctx.globalAlpha = 1;
-    };
-    drawHaze(light ? .55 : .7, .006, 1.6, -h * .08);
-
-    // Honeycomb floor: tiles fade with distance, drift with glowing patches, pool light under the core
-    // and flicker on where you click.
-    const pool = project(0, FLOOR, 0);
-    ctx.save(); ctx.translate(pool.x, pool.y); ctx.scale(1, .32);
-    const poolLight = ctx.createRadialGradient(0, 0, 0, 0, 0, size * .55);
-    poolLight.addColorStop(0, rgba(rgb, (light ? .3 : .32) * charge)); poolLight.addColorStop(1, rgba(rgb, 0));
-    ctx.globalCompositeOperation = glow; ctx.fillStyle = poolLight; ctx.beginPath(); ctx.arc(0, 0, size * .55, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    const outlines: Path2D[] = Array.from({ length: 5 }, () => new Path2D());
-    ctx.globalCompositeOperation = glow;
-    for (const cell of cells) {
-      const corners = cell.corners.map(([x, z]) => project(x, FLOOR, z));
-      const near = Math.min(...corners.map(point => point.z));
-      if (near < 1.3) continue;
-      const fade = ramp(2, 4.4, near) * ramp(8, 4.5, cell.d) * ramp(15, 9, corners[0].z);
-      if (fade < .02) continue;
-      const tile = new Path2D();
-      corners.forEach((point, i) => i ? tile.lineTo(point.x, point.y) : tile.moveTo(point.x, point.y));
-      tile.closePath();
-      outlines[Math.min(4, Math.floor(fade * 5))].addPath(tile);
-      const drift = ramp(.7, 1, .5 + .5 * Math.sin(cell.x * .75 + time * .4) * Math.sin(cell.z * .6 - time * .28 + cell.seed * .04)) * .35;
-      let lit = drift + Math.exp(-cell.d * cell.d / 3) * .45 * charge, flash = 0;
-      for (const ripple of f.ripples) {
-        const origin = floods.get(ripple);
-        if (!origin) continue;
-        const reach = .7 + ripple.age * 4.4, distance = Math.hypot(cell.x - origin.x, cell.z - origin.z);
-        flash += ripple.strength * (1 - ripple.age) ** 1.2 * ramp(reach, reach * .4, distance) * (.6 + .4 * Math.sin(cell.seed + ripple.age * 24));
-      }
-      if (lit * fade > .02) { ctx.fillStyle = rgba(light ? scaled(rgb, .8) : rgb, Math.min(.6, lit * fade * (light ? .28 : .34))); ctx.fill(tile); }
-      if (flash * fade > .02) { ctx.fillStyle = rgba(light ? scaled(rgb, .9) : vivid, Math.min(.8, flash * fade * (light ? .5 : .6))); ctx.fill(tile); }
-    }
-    ctx.lineWidth = Math.max(1, size * .0016);
-    outlines.forEach((path, level) => { ctx.strokeStyle = rgba(light ? scaled(rgb, .55) : rgb, (level + 1) / 5 * (light ? .3 : .26)); ctx.stroke(path); });
-
-    // Light shafts from the core.
-    const shafts = ctx.createRadialGradient(core.x, core.y, R * .6, core.x, core.y, size * 1.2);
-    shafts.addColorStop(0, rgba(light ? rgb : bright, (light ? .05 : .065) * charge)); shafts.addColorStop(1, rgba(rgb, 0));
-    ctx.fillStyle = shafts; ctx.globalCompositeOperation = glow;
-    for (let k = 0; k < 9; k++) {
-      const angle = Math.PI * (1.12 + k / 8 * .76) + Math.sin(time * .07 + k * 1.7) * .06, spread = .022 + .018 * (1 + Math.sin(k * 2.3 + time * .35)), length = size * (1 + .3 * Math.sin(k * 3.1));
-      ctx.beginPath(); ctx.moveTo(core.x, core.y);
-      ctx.lineTo(core.x + Math.cos(angle - spread) * length, core.y + Math.sin(angle - spread) * length);
-      ctx.lineTo(core.x + Math.cos(angle + spread) * length, core.y + Math.sin(angle + spread) * length);
-      ctx.closePath(); ctx.fill();
-    }
-
-    // Conduits, cut into short pieces and depth-sorted so they pass behind and in front of the core.
-    type Piece = { tube: typeof tubes[number]; points: Point[]; normals: [number, number][]; widths: number[]; lengths: number[]; from: number; to: number; z: number };
-    const pieces: Piece[] = [];
-    for (const tube of tubes) {
-      const points = Array.from({ length: SAMPLES + 1 }, (_, i) => {
-        const s = i / SAMPLES, e = 1 - (1 - s) ** 1.7, sway = Math.sin(time * .3 + tube.phase) * .07 * (1 - s);
-        const angle = tube.start + tube.turns * Math.PI * 2 * e + sway, wave = .1 * Math.sin(s * 10 - time * 1.2 + tube.phase) * (1 - s) ** 2;
-        const radius = tube.reach + (tube.endR - tube.reach) * e + wave;
-        return project(Math.cos(angle) * radius, tube.height * (1 - s) ** 1.5 + tube.endY * s + wave, Math.sin(angle) * radius);
-      });
-      const normals = points.map((_, i) => {
-        const a = points[Math.max(0, i - 1)], b = points[Math.min(SAMPLES, i + 1)], dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy) || 1;
-        const nx = -dy / length, ny = dx / length;
-        return (nx * -.45 + ny * -.9 >= 0 ? [nx, ny] : [-nx, -ny]) as [number, number];
-      });
-      // Half-width at every point (perspective and a taper toward the core), and screen distance along
-      // the conduit, so the energy dashes run continuously across pieces.
-      const widths = points.map((point, i) => tube.radius * point.k * (1 - .3 * i / SAMPLES));
-      const lengths = points.map(() => 0);
-      for (let i = 1; i <= SAMPLES; i++) lengths[i] = lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-      for (let from = 0; from < SAMPLES; from += CHUNK) {
-        const to = Math.min(SAMPLES, from + CHUNK), slice = points.slice(from, to + 1);
-        if (slice.some(point => point.z < .9)) continue;
-        pieces.push({ tube, points, normals, widths, lengths, from, to, z: slice.reduce((sum, point) => sum + point.z, 0) / slice.length });
-      }
-    }
-    pieces.sort((a, b) => b.z - a.z);
-    /** A line along the piece, `offset` half-widths to the lit side (0 is the centre line). */
-    const trace = ({ points, normals, widths, from, to }: Piece, offset = 0) => {
-      ctx.beginPath();
-      for (let i = from; i <= to; i++) { const point = points[i], [nx, ny] = normals[i], d = widths[i] * offset; if (i === from) ctx.moveTo(point.x + nx * d, point.y + ny * d); else ctx.lineTo(point.x + nx * d, point.y + ny * d); }
-    };
-    /** The piece as a filled band `scale` half-widths wide, tapering smoothly from point to point. */
-    const band = ({ points, normals, widths, from, to }: Piece, scale: number) => {
-      ctx.beginPath();
-      for (let i = from; i <= to; i++) { const point = points[i], [nx, ny] = normals[i], d = widths[i] * scale; if (i === from) ctx.moveTo(point.x + nx * d, point.y + ny * d); else ctx.lineTo(point.x + nx * d, point.y + ny * d); }
-      for (let i = to; i >= from; i--) { const point = points[i], [nx, ny] = normals[i], d = widths[i] * scale; ctx.lineTo(point.x - nx * d, point.y - ny * d); }
-      ctx.closePath();
-    };
-    /**
-     * Draws a depth group in passes: every opaque body first, then glass walls, then the glowing fluid,
-     * highlights and beads. Light never gets cut by a neighbouring piece's body, so the conduits read as
-     * one smooth glass tube, and crossing conduits look like glass in front of glass.
-     */
-    const drawGroup = (group: Piece[]) => {
-      const items = group.map(piece => ({ piece, width: piece.widths[(piece.from + piece.to) >> 1] }));
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = rgba(light ? mix(rgb, .72) : scaled(rgb, .17), 1);
-      for (const { piece } of items) { band(piece, 1.02); ctx.fill(); }
-      ctx.lineCap = 'butt'; ctx.strokeStyle = rgba(light ? scaled(rgb, .55) : mix(rgb, .2), light ? .75 : .6);
-      for (const { piece, width } of items) { ctx.lineWidth = Math.max(.8, width * .14); trace(piece, .94); ctx.stroke(); trace(piece, -.94); ctx.stroke(); }
-      ctx.globalCompositeOperation = glow;
-      for (const { piece, width } of items) { trace(piece); ctx.lineWidth = width * 3.4; ctx.strokeStyle = rgba(rgb, (light ? .05 : .07) * charge); ctx.stroke(); }
-      ctx.fillStyle = rgba(light ? scaled(rgb, .82) : vivid, light ? .62 : .5);
-      for (const { piece } of items) { band(piece, .56); ctx.fill(); }
-      ctx.strokeStyle = rgba(light ? mix(rgb, .25) : hot, light ? .45 : .5);
-      for (const { piece, width } of items) { trace(piece); ctx.lineWidth = Math.max(.8, width * .26); ctx.stroke(); }
-      // Energy flowing toward the core: soft pulses of light, phased by distance along the conduit.
-      const speed = time * size * (.05 + energy * .06);
-      ctx.lineCap = 'round'; ctx.strokeStyle = rgba(light ? rgb : hot, light ? .22 : .2);
-      for (const { piece, width } of items) {
-        const dash = Math.max(8, width * 7);
-        ctx.setLineDash([dash, dash * 1.3]); ctx.lineDashOffset = speed - piece.lengths[piece.from];
-        trace(piece); ctx.lineWidth = width * 1; ctx.stroke();
-      }
-      ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.lineCap = 'butt';
-      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = `rgba(255, 255, 255, ${light ? .75 : .22})`;
-      for (const { piece, width } of items) { trace(piece, .55); ctx.lineWidth = Math.max(.8, width * .18); ctx.stroke(); }
-      // Faint glass rings along each conduit.
-      ctx.strokeStyle = rgba(light ? scaled(rgb, .5) : mix(rgb, .35), light ? .45 : .4);
-      for (const { piece, width } of items) for (let i = piece.from; i < piece.to; i++) if (i % 16 === 8) {
-        const point = piece.points[i], [nx, ny] = piece.normals[i], reach = width * 1.08;
-        ctx.lineWidth = Math.max(1, width * .26);
-        ctx.beginPath(); ctx.moveTo(point.x - nx * reach, point.y - ny * reach); ctx.lineTo(point.x + nx * reach, point.y + ny * reach); ctx.stroke();
-      }
-      // Energy beads, and the sockets where conduits meet the core.
-      ctx.globalCompositeOperation = glow;
-      for (const { piece: { tube, points, from, to }, width } of items) {
-        for (const pulse of tube.pulses) {
-          const at = pulse.s * SAMPLES;
-          if (at < from || at >= to) continue;
-          const i = Math.floor(at), t = at - i, a = points[i], b = points[Math.min(SAMPLES, i + 1)];
-          const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, radius = width * (1.4 + pulse.strength);
-          const bead = ctx.createRadialGradient(x, y, 0, x, y, radius);
-          bead.addColorStop(0, light ? 'rgba(255, 255, 255, .95)' : 'rgba(245, 255, 240, .95)'); bead.addColorStop(.35, rgba(light ? rgb : bright, .75)); bead.addColorStop(1, rgba(rgb, 0));
-          ctx.fillStyle = bead; ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
-        }
-        if (to === SAMPLES) {
-          const end = points[SAMPLES], radius = width * 4 * (1 + flare * .35);
-          const socket = ctx.createRadialGradient(end.x, end.y, 0, end.x, end.y, radius);
-          socket.addColorStop(0, rgba(bright, .7 * charge)); socket.addColorStop(1, rgba(rgb, 0));
-          ctx.fillStyle = socket; ctx.beginPath(); ctx.arc(end.x, end.y, radius, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-    };
-    const drawCore = () => {
-      const halo = ctx.createRadialGradient(core.x, core.y, R * .4, core.x, core.y, R * 3.8);
-      halo.addColorStop(0, rgba(bright, (light ? .38 : .5) * charge)); halo.addColorStop(.3, rgba(rgb, .18 * charge)); halo.addColorStop(1, rgba(rgb, 0));
-      ctx.globalCompositeOperation = glow; ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(core.x, core.y, R * 3.8, 0, Math.PI * 2); ctx.fill();
-      // Shell: opaque, so conduits behind the core stay hidden.
-      const shell = ctx.createRadialGradient(core.x - R * .18, core.y - R * .22, R * .1, core.x, core.y, R);
-      if (light) { shell.addColorStop(0, rgba(mix(rgb, .7), 1)); shell.addColorStop(.6, rgba(mix(rgb, .25), 1)); shell.addColorStop(1, rgba(scaled(rgb, .62), 1)); }
-      else { shell.addColorStop(0, rgba(scaled(rgb, .7), 1)); shell.addColorStop(.6, rgba(scaled(rgb, .32), 1)); shell.addColorStop(1, rgba(scaled(rgb, .16), 1)); }
-      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = shell; ctx.beginPath(); ctx.arc(core.x, core.y, R, 0, Math.PI * 2); ctx.fill();
-      ctx.save(); ctx.beginPath(); ctx.arc(core.x, core.y, R, 0, Math.PI * 2); ctx.clip();
-      ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
-      for (const blob of blobs) {
-        const x = core.x + Math.cos(time * blob.speed + blob.phase) * R * .38, y = core.y + Math.sin(time * blob.speed * 1.3 + blob.phase) * R * .34, radius = R * blob.size * (1 + flare * .2);
-        const plasma = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        plasma.addColorStop(0, rgba(light ? rgb : vivid, (light ? .35 : .45) * charge)); plasma.addColorStop(1, rgba(rgb, 0));
-        ctx.fillStyle = plasma; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-      }
-      // Plasma arcs: bent filaments from the heart of the core to its shell, crackling with the energy.
-      ctx.lineCap = 'round';
-      for (const arc of arcs) {
-        const angle = arc.angle + time * arc.speed, jitter = Math.sin(time * 9 + arc.phase) * .14 * (energy + flare), reach = R * (arc.reach + .08 * Math.sin(time * 2.3 + arc.phase));
-        const strength = charge * (.45 + .55 * Math.sin(time * arc.flicker + arc.phase) ** 2);
-        const ex = core.x + Math.cos(angle) * reach, ey = core.y + Math.sin(angle) * reach * .9;
-        const bend = angle + arc.bend + jitter, mx = core.x + Math.cos(bend) * R * .55, my = core.y + Math.sin(bend) * R * .5;
-        ctx.beginPath(); ctx.moveTo(core.x, core.y); ctx.quadraticCurveTo(mx, my, ex, ey);
-        ctx.lineWidth = Math.max(1, R * .09); ctx.strokeStyle = rgba(light ? scaled(rgb, .75) : vivid, .35 * strength); ctx.stroke();
-        ctx.lineWidth = Math.max(.8, R * .028); ctx.strokeStyle = rgba(light ? scaled(rgb, .45) : hot, (light ? .8 : .85) * strength); ctx.stroke();
-      }
-      const heart = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, R * .5 * (1 + flare * .3));
-      heart.addColorStop(0, light ? rgba(mix(rgb, .55), .95) : 'rgba(250, 255, 245, 1)'); heart.addColorStop(.3, rgba(light ? rgb : hot, .8 * charge)); heart.addColorStop(1, rgba(rgb, 0));
-      ctx.fillStyle = heart; ctx.fillRect(core.x - R, core.y - R, R * 2, R * 2);
-      ctx.restore();
-      const rim = ctx.createRadialGradient(core.x, core.y, R * .7, core.x, core.y, R * 1.04);
-      rim.addColorStop(0, rgba(bright, 0)); rim.addColorStop(.75, rgba(bright, .12 * charge)); rim.addColorStop(.95, rgba(hot, .6 * charge)); rim.addColorStop(1, rgba(hot, 0));
-      ctx.globalCompositeOperation = glow; ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(core.x, core.y, R * 1.04, 0, Math.PI * 2); ctx.fill();
-      if (light) {
-        ctx.save(); ctx.translate(core.x - R * .34, core.y - R * .42); ctx.rotate(-.55); ctx.scale(1, .55);
-        const shine = ctx.createRadialGradient(0, 0, 0, 0, 0, R * .3);
-        shine.addColorStop(0, 'rgba(255, 255, 255, .55)'); shine.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = shine; ctx.beginPath(); ctx.arc(0, 0, R * .3, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-    };
-    drawGroup(pieces.filter(piece => piece.z > core.z));
-    drawCore();
-    drawGroup(pieces.filter(piece => piece.z <= core.z));
-
-    // Drifting motes, then foreground haze and a vignette.
-    ctx.globalCompositeOperation = glow;
-    for (const mote of motes) {
-      mote.a += dt * (.03 + energy * .12) / (mote.r * .4 + .5); mote.y += dt * .05;
-      if (mote.y > 3) mote.y = FLOOR + .05;
-      const point = project(Math.cos(mote.a) * mote.r, mote.y, Math.sin(mote.a) * mote.r);
-      if (point.z < 1) continue;
-      const alpha = (.3 + .3 * Math.sin(time * 1.3 + mote.twinkle)) * ramp(13, 8, point.z);
-      ctx.fillStyle = rgba(light ? scaled(rgb, .7) : bright, alpha * (light ? .8 : 1));
-      ctx.beginPath(); ctx.arc(point.x, point.y, Math.max(.7, .016 * mote.size * point.k), 0, Math.PI * 2); ctx.fill();
-    }
-    drawHaze(light ? .3 : .22, -.004, 2.3, h * .12);
-    const vignette = ctx.createRadialGradient(w / 2, h / 2, size * .35, w / 2, h / 2, Math.hypot(w, h) * .62);
-    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)'); vignette.addColorStop(1, light ? 'rgba(40, 60, 40, .16)' : 'rgba(0, 0, 0, .6)');
-    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = vignette; ctx.fillRect(0, 0, w, h);
-  };
-}
-
-/** Metal: curved brushed-metal blades stacked from the right (Xbox 360 blades era). Clicks slide to the next blade. */
 function metal(): Scene {
   const blades = 5;
-  const brush = Array.from({ length: blades }, (_, i) => { const next = random(i + 7); return Array.from({ length: 70 }, () => [next(), next() * .5 + .2] as const); });
+  let texture: HTMLCanvasElement | undefined, pattern: CanvasPattern | null = null, textureLight: boolean | undefined;
   let selected = 0, slide = 0, lastKicks = 0;
   return f => {
-    const { ctx, w, h, size, rgb, light, time, energy } = f;
+    const { ctx, w, h, size, rgb, light, time, energy, scale } = f;
+    if (textureLight !== light || !texture) { texture = brushedTexture(light); pattern = ctx.createPattern(texture, 'repeat'); textureLight = light; }
     if (f.kicks !== lastKicks) { selected = (selected + f.kicks - lastKicks) % blades; lastKicks = f.kicks; }
     slide += (selected - slide) * Math.min(1, f.dt * 6 || 1);
-    const back = ctx.createLinearGradient(0, 0, w, h);
-    back.addColorStop(0, light ? '#f4f6f8' : '#1a1d21'); back.addColorStop(.55, light ? '#d9dee3' : '#0b0d0f'); back.addColorStop(1, light ? '#c4cad1' : '#050607');
+    const glow = vivid(rgb);
+
+    const back = ctx.createLinearGradient(0, 0, 0, h);
+    back.addColorStop(0, light ? '#eef1f4' : '#15181c'); back.addColorStop(1, light ? '#cfd5db' : '#060708');
     ctx.fillStyle = back; ctx.fillRect(0, 0, w, h);
-    const glow = ctx.createRadialGradient(w * .22, h * .45, 0, w * .22, h * .45, size * .7);
-    glow.addColorStop(0, rgba(rgb, light ? .35 : .4)); glow.addColorStop(1, rgba(rgb, 0));
-    ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < blades; i++) {
+    const leak = ctx.createRadialGradient(w * .2, h * .5, 0, w * .2, h * .5, size * .85);
+    leak.addColorStop(0, rgba(glow, light ? .3 : .34)); leak.addColorStop(.5, rgba(glow, light ? .08 : .1)); leak.addColorStop(1, rgba(glow, 0));
+    ctx.fillStyle = leak; ctx.fillRect(0, 0, w, h);
+
+    // Where the light falls across the blades: it follows the pointer, with a slow glint sweeping through.
+    const lightX = w * (.35 + f.px * .55);
+    const sweep = ((time * .07) % 1.8 - .4) * w;
+    const edge = (i: number) => {
       const depth = i - slide, raised = Math.max(0, 1 - Math.abs(depth));
-      const left = w * (.34 + i * .115) - raised * w * .05 + (f.px - .5) * w * .025 * (i + 1) + Math.sin(time * .5 + i) * w * .004;
-      const top = h * (.06 + i * .025), bottom = h * (.94 - i * .025), bow = w * (.07 + i * .006);
-      const shade = Math.max(0, 1 - i * .12) * (.85 + raised * .25);
+      const left = w * (.36 + i * .12) - raised * w * .045 + (f.px - .5) * w * .02 * (i + 1) + Math.sin(time * .45 + i) * w * .003;
+      const top = h * (.05 + i * .03), bottom = h * (.95 - i * .03), bow = w * (.075 + i * .005);
+      return { left, top, bottom, bow, raised };
+    };
+    const curve = (e: ReturnType<typeof edge>, dx = 0) => { ctx.moveTo(e.left + dx, e.top); ctx.quadraticCurveTo(e.left - e.bow + dx, h / 2, e.left + dx, e.bottom); };
+
+    for (let i = 0; i < blades; i++) {
+      const e = edge(i);
+      const shade = .62 + i * .09 + e.raised * .12;
+      // The shadow this blade casts on the one behind it: nested strokes along the edge, darkest at the edge.
+      // The blade drawn next covers their right half.
+      if (i > 0) {
+        const reach = size * (.05 + e.raised * .03);
+        ctx.lineCap = 'butt'; ctx.strokeStyle = `rgba(0, 0, 0, ${light ? .05 : .11})`;
+        for (let k = 1; k <= 6; k++) { ctx.lineWidth = reach * 2 * k / 6; ctx.beginPath(); curve(e); ctx.stroke(); }
+      }
       ctx.save();
-      ctx.beginPath(); ctx.moveTo(left, top); ctx.quadraticCurveTo(left - bow, h / 2, left, bottom); ctx.lineTo(w + 4, bottom + h * .03); ctx.lineTo(w + 4, top - h * .03); ctx.closePath();
-      ctx.shadowColor = 'rgba(0, 0, 0, .45)'; ctx.shadowBlur = size * .04; ctx.shadowOffsetX = -size * .01;
-      const steel = ctx.createLinearGradient(left - bow, 0, w, 0);
-      const tone = (value: number) => Math.round(value * shade);
-      steel.addColorStop(0, `rgb(${tone(light ? 236 : 168)}, ${tone(light ? 239 : 174)}, ${tone(light ? 243 : 182)})`);
-      steel.addColorStop(.35, `rgb(${tone(light ? 196 : 104)}, ${tone(light ? 201 : 110)}, ${tone(light ? 208 : 118)})`);
-      steel.addColorStop(1, `rgb(${tone(light ? 150 : 54)}, ${tone(light ? 156 : 58)}, ${tone(light ? 164 : 64)})`);
-      ctx.fillStyle = steel; ctx.fill();
-      ctx.shadowColor = 'transparent'; ctx.clip();
-      ctx.lineWidth = Math.max(1, f.scale);
-      for (const [y, alpha] of brush[i]) { ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * .09})`; ctx.beginPath(); ctx.moveTo(left - bow, y * h); ctx.lineTo(w, y * h + size * .004); ctx.stroke(); }
-      const sweep = ((time * .12 + i * .17) % 1.6 - .3) * w;
-      const band = ctx.createLinearGradient(sweep - size * .12, 0, sweep + size * .12, 0);
-      band.addColorStop(0, 'rgba(255, 255, 255, 0)'); band.addColorStop(.5, `rgba(255, 255, 255, ${.1 + energy * .12 + raised * .08})`); band.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = band; ctx.fillRect(0, 0, w, h);
+      ctx.beginPath(); curve(e); ctx.lineTo(w + 4, e.bottom + h * .025); ctx.lineTo(w + 4, e.top - h * .025); ctx.closePath();
+      ctx.clip();
+      // Brushed steel, the grain running along the blade.
+      if (pattern) {
+        pattern.setTransform(new DOMMatrix().translate(e.left, i * 97).scale(Math.max(.6, scale * 1.2)));
+        ctx.fillStyle = pattern; ctx.fillRect(e.left - e.bow, 0, w - e.left + e.bow + 4, h);
+      }
+      // Blades further back sit in shadow; the raised one catches more light.
+      ctx.fillStyle = `rgba(${light ? '255, 255, 255' : '0, 0, 0'}, ${light ? (1 - shade) * .25 : (1 - shade) * .9})`;
+      ctx.fillRect(0, 0, w, h);
+      // The bow: light along the bevel, a dip just behind it, then the flat face.
+      const face = ctx.createLinearGradient(e.left - e.bow, 0, e.left - e.bow + size * .34, 0);
+      face.addColorStop(0, `rgba(255, 255, 255, ${light ? .45 : .26})`);
+      face.addColorStop(.12, 'rgba(0, 0, 0, 0)');
+      face.addColorStop(.35, `rgba(0, 0, 0, ${light ? .1 : .28})`);
+      face.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = face; ctx.fillRect(0, 0, w, h);
+      const fall = ctx.createLinearGradient(0, e.top, 0, e.bottom);
+      fall.addColorStop(0, `rgba(255, 255, 255, ${light ? .14 : .08})`); fall.addColorStop(.55, 'rgba(0, 0, 0, 0)'); fall.addColorStop(1, `rgba(0, 0, 0, ${light ? .12 : .32})`);
+      ctx.fillStyle = fall; ctx.fillRect(0, 0, w, h);
+      // Brushed metal stretches a highlight across its grain: a tall band that brings the streaks out.
+      ctx.globalCompositeOperation = 'overlay';
+      for (const [x, width, strength] of [[lightX + (i - 2) * w * .02, size * .2, .5 + energy * .25 + e.raised * .15], [sweep + i * w * .05, size * .09, .32]] as const) {
+        const band = ctx.createLinearGradient(x - width, 0, x + width, 0);
+        band.addColorStop(0, 'rgba(255, 255, 255, 0)'); band.addColorStop(.5, `rgba(255, 255, 255, ${Math.min(.9, strength)})`); band.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = band; ctx.fillRect(x - width, 0, width * 2, h);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      // Accent light spilling onto the face from the edge strip.
+      const spill = ctx.createLinearGradient(e.left - e.bow, 0, e.left - e.bow + size * .16, 0);
+      spill.addColorStop(0, rgba(glow, (light ? .16 : .22) + e.raised * .18 + energy * .06)); spill.addColorStop(1, rgba(glow, 0));
+      ctx.fillStyle = spill; ctx.fillRect(0, 0, w, h);
       ctx.restore();
-      ctx.lineWidth = size * (.006 + raised * .004);
-      ctx.strokeStyle = rgba(rgb, .55 + raised * .45 + energy * .2, raised * 40);
-      ctx.shadowColor = rgba(rgb, .8); ctx.shadowBlur = size * (.015 + raised * .03);
-      ctx.beginPath(); ctx.moveTo(left, top); ctx.quadraticCurveTo(left - bow, h / 2, left, bottom); ctx.stroke();
-      ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+
+      // The bevel: a bright chamfer line on the edge, with the accent strip set just inside it.
+      const unit = Math.max(1, scale * 1.35);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); curve(e, unit * 4.5);
+      ctx.strokeStyle = rgba(glow, (light ? .2 : .28) + e.raised * .25 + energy * .1); ctx.lineWidth = unit * (9 + e.raised * 7); ctx.stroke();
+      ctx.beginPath(); curve(e, unit * 4.5);
+      ctx.strokeStyle = rgba(mix(glow, light ? .1 : .35), .85 + e.raised * .15); ctx.lineWidth = unit * (2.2 + e.raised * 1.2); ctx.stroke();
+      ctx.beginPath(); curve(e);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${light ? .9 : .55})`; ctx.lineWidth = unit * 1.2; ctx.stroke();
+      // The blade's cut ends catch a little light too.
+      ctx.strokeStyle = `rgba(255, 255, 255, ${light ? .5 : .16})`; ctx.lineWidth = unit;
+      ctx.beginPath(); ctx.moveTo(e.left, e.top); ctx.lineTo(w + 4, e.top - h * .025); ctx.stroke();
     }
+
+    const vignette = ctx.createRadialGradient(w * .55, h / 2, size * .3, w * .55, h / 2, Math.hypot(w, h) * .65);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)'); vignette.addColorStop(1, light ? 'rgba(200, 206, 212, .45)' : 'rgba(0, 0, 0, .55)');
+    ctx.fillStyle = vignette; ctx.fillRect(0, 0, w, h);
   };
 }
 

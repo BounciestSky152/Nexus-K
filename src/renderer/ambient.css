@@ -46,6 +46,16 @@
   backdrop-filter: blur(20px) saturate(1.4); }
 :root[data-background="glass"] :is(.settings-card, .set-hero, .set-group-body, .settings-nav, .download-item, .download-hero, .empty-strip, .toggle-row, .gd-facts, .gd-stat, .rp-pick, .queue-preview-card) {
   background-image: linear-gradient(160deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015) 60%); }
+/* Show my desktop behind Nexus K (Background Off): the window itself is see-through, and the desktop shows
+   through a fogged, finely grained pane under the glass panels. KDE Plasma and Hyprland also blur it; elsewhere
+   the fog is denser. */
+html:root[data-glass][data-background] { background: transparent; }
+:root[data-glass] body { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E"), linear-gradient(155deg, rgb(255 255 255 / .07), transparent 42%),
+  rgb(15 17 20 / calc(.3 + var(--panel-opacity, 1) * .4)); }
+:root[data-theme="light"][data-glass] body { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E"), linear-gradient(155deg, rgb(255 255 255 / .5), transparent 42%),
+  rgb(238 241 244 / calc(.38 + var(--panel-opacity, 1) * .4)); }
+:root[data-glass="clear"] body { background-color: rgb(15 17 20 / calc(.5 + var(--panel-opacity, 1) * .3)); }
+:root[data-theme="light"][data-glass="clear"] body { background-color: rgb(238 241 244 / calc(.56 + var(--panel-opacity, 1) * .3)); }
 
 .background-options { display: grid; gap: 12px; }
 .background-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

@@ -129,7 +129,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   const enabled = (element: HTMLElement) => visible(element) && !element.matches(':disabled,[aria-disabled="true"]');
   const candidates = (root: HTMLElement | Document) => [...root.querySelectorAll<HTMLElement>(controls)]
     .filter(element => enabled(element) && element.tabIndex >= 0 && !element.hasAttribute('data-gamepad-skip'));
-  const currentScope = () => [...doc.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"],[data-game-menu]')]
+  const currentScope = () => [...doc.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"],[data-game-menu]')]
     .filter(visible).at(-1) ?? doc;
   const focused = () => doc.activeElement instanceof HTMLElement ? doc.activeElement : undefined;
   // A search pill is one control to the user; ring the pill, not the bare input inside it.

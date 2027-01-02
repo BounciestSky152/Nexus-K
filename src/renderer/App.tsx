@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { PartyStatus, socialReadiness } from './PartyStatus';
 import { storePageState, storeRequested } from './store-pagination';
 import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
@@ -363,7 +364,8 @@ export function ExperimentalUwpSettings({ settings, refresh }: { settings: Setti
 /** The warning shown before Experimental UWP Mode is turned on, from Settings or from a Store install. */
 export function UwpModeDialog({ heading, confirmLabel, cancel, confirm }: { heading: string; confirmLabel: string; cancel: () => void; confirm: () => void }) {
   const [understood, setUnderstood] = useState(false);
-  return <div className="dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
+  // On the page, not inside the Settings card: the card clips what it holds, so the box showed cut off inside it.
+  return createPortal(<div className="dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
     <section className="game-dialog experimental-uwp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="uwp-confirm-title">
       <h2 id="uwp-confirm-title"><TriangleAlert />{heading}</h2>
       <ul>
@@ -377,7 +379,7 @@ export function UwpModeDialog({ heading, confirmLabel, cancel, confirm }: { head
         <button className="secondary danger" disabled={!understood} onClick={confirm}>{confirmLabel}</button>
       </div>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 export function OverlaySettings({ settings, saveSettings }: { settings: Settings; saveSettings: (patch: Partial<Settings>) => void }) {

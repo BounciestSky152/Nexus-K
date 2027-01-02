@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Experimental UWP Mode's warning works again.** Since Settings was redesigned, the box you agree to before turning on Experimental UWP Mode was cut off inside its Settings card. It opens over the whole window again, and a controller stays inside it.
 - **Your Xbox profile.** Select your picture at the top left (or at the start of Handheld mode's top bar) to open your full Xbox profile: your gamerpic, gamertag, gamerscore, Game Pass membership, years on Xbox, bio, location, friends and followers, and your recently played games with their achievement and gamerscore progress. The page takes on your own Xbox colour, and games you have installed open in your Library.
 - **Switch profiles, like on an Xbox.** Right-click your picture (long-press it on a touch screen, press the menu key, or press View on a controller) to see every account saved in Nexus K. Pick one to switch to it, add another Microsoft account, or remove one you no longer use. Accounts you add stay signed in on this PC, so switching back never asks you to sign in again. Signing out in Settings still signs out all of them.
 - **A tour of Handheld mode.** A new install that opens in Handheld mode (handhelds like the Steam Deck, ROG Ally or Legion Go start there on their own) gets a short walkthrough: it lights up the page tabs, your games, downloads, the button guide and your account one at a time, with a card explaining each. Skip it, step back, or finish it with the controller, the touch screen or the keyboard. Updating Nexus K never shows it: it's only for new installs.

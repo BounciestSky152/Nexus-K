@@ -647,6 +647,16 @@ function requestAuth(command: 'login' | 'logout' | 'switch', options: AuthOption
   void job.then(clear, clear); return job;
 }
 
+const offlineLicenses = () => path.join(app.getPath('userData'), 'offline-licenses');
+/** Makes this PC the account's offline PC, so the offline licences saved when games start online stay valid. */
+async function designateOfflinePc(): Promise<void> {
+  const binary = requireBackend('offlinePc');
+  ensureIdle();
+  await fs.mkdir(offlineLicenses(), { recursive: true, mode: 0o700 });
+  const result = await spawnTracked(binary, ['offline-pc', '--set', 'true', '--confirm', '--license-cache', offlineLicenses()], { maxOutput: 100_000, stdoutOnly: true }).result;
+  if (result.code !== 0) throw Error('Nexus K couldn\u2019t make this your offline PC. Check that you\u2019re online and signed in, then try again.');
+}
+
 async function readSavedAccounts(): Promise<SavedAccountList> {
   const binary = requireBackend('savedAccounts');
   if (!backend.current.capabilities.savedAccounts) throw Error('Update the Nexus backend in Settings to keep more than one account.');
@@ -1397,6 +1407,11 @@ async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<
     throw new Error('Play needs the Nexus backend, not the external Xodus build. Install the Nexus backend in Settings → Xodus backend.');
   }
   const args = pogueWine ? [] : gameLaunchArguments(inspected, wine, store.settings.market, backendPatch);
+  if (!pogueWine && backend.current.capabilities.offlinePc) {
+    // Online starts save the game's offline licence here; Offline mode starts on it without contacting Microsoft.
+    await fs.mkdir(offlineLicenses(), { recursive: true, mode: 0o700 });
+    args.push('--license-cache', offlineLicenses(), ...(store.settings.offlineMode ? ['--offline'] : []));
+  }
   const operationId = `game-${id}`;
   const dataRoot = path.dirname(store.settings.runtimeRoot);
   const logDirectory = path.join(dataRoot, 'logs');
@@ -2187,6 +2202,10 @@ function registerIpc(): void {
     if (patch.handheldTour === 'pending' || patch.handheldTour === 'done') allowed.handheldTour = patch.handheldTour;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
     if (patch.signInLocale === '' || validSignInLocale(patch.signInLocale)) allowed.signInLocale = patch.signInLocale || undefined;
+    if (typeof patch.offlineMode === 'boolean') {
+      if (patch.offlineMode && !store.settings.offlineMode) await designateOfflinePc();
+      allowed.offlineMode = patch.offlineMode;
+    }
     const storeChange = (patch.credentialStore === 'keyring' || patch.credentialStore === 'portable') && patch.credentialStore !== credentialStore();
     if (storeChange) {
       if (patch.credentialStore === 'portable' && !backend.current.capabilities.portableCredentials) throw Error('Update the Nexus backend in Settings before using the portable profile.');

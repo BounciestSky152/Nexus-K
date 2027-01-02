@@ -27,6 +27,8 @@ export interface BackendCapabilities {
   playerAccount?: boolean;
   /** `saved-accounts`: keep several Microsoft accounts signed in and switch between them. */
   savedAccounts?: boolean;
+  /** `offline-pc`: make this PC the account's offline PC, and `run --license-cache`/`--offline` to start games on saved offline licences. */
+  offlinePc?: boolean;
   /** `--credential-store portable`: keep the sign-in in a private folder instead of the system keyring. */
   portableCredentials?: boolean;
   /** `login --locale`: the language of Microsoft's sign-in pages. */
@@ -278,6 +280,8 @@ export interface Settings {
   firstRunCompleted?: boolean;
   /** The Handheld mode tour: set to pending when a new install finishes its first run, done once seen. Updates never set it. */
   handheldTour?: 'pending' | 'done';
+  /** Start games on their saved offline licences without contacting Microsoft. */
+  offlineMode?: boolean;
   /** Global shortcut for the in-game overlay; empty turns it off. */
   overlayShortcut?: string;
   /** Keep the overlay shortcut while Nexus K is open, for games it didn't start; off unless turned on. */

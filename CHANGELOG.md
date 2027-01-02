@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Offline mode.** Settings > Account has a new **Offline mode** switch. Turning it on (while online) makes this PC your account's offline PC; Microsoft allows one per account. Nexus K now keeps each game's offline licence when it starts online, and in Offline mode games start on that licence without contacting Microsoft. A game needs one online start first, and the Store and friends still need the internet.
 - **Experimental UWP Mode's warning works again.** Since Settings was redesigned, the box you agree to before turning on Experimental UWP Mode was cut off inside its Settings card. It opens over the whole window again, and a controller stays inside it.
 - **Your Xbox profile.** Select your picture at the top left (or at the start of Handheld mode's top bar) to open your full Xbox profile: your gamerpic, gamertag, gamerscore, Game Pass membership, years on Xbox, bio, location, friends and followers, and your recently played games with their achievement and gamerscore progress. The page takes on your own Xbox colour, and games you have installed open in your Library.
 - **Switch profiles, like on an Xbox.** Right-click your picture (long-press it on a touch screen, press the menu key, or press View on a controller) to see every account saved in Nexus K. Pick one to switch to it, add another Microsoft account, or remove one you no longer use. Accounts you add stay signed in on this PC, so switching back never asks you to sign in again. Signing out in Settings still signs out all of them.

@@ -40,6 +40,7 @@ export function parseBackendHelp(help: string): BackendCapabilities {
     portableCredentials: /(?:^|\s)--credential-store(?:\s|$)/m.test(help),
     logout: commands.includes('logout'),
     savedAccounts: commands.includes('saved-accounts'),
+    offlinePc: commands.includes('offline-pc'),
     download: commands.includes('download'),
     streaming: commands.includes('streaming'),
     run: commands.includes('run'),

@@ -1,10 +1,10 @@
-import { FolderLock, KeyRound, Languages, MonitorX, UserRound } from 'lucide-react';
+import { FolderLock, KeyRound, Languages, MonitorX, UserRound, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AppSnapshot, Settings } from '../shared/types';
 import { signInLocales } from '../shared/sign-in-locale';
 import { ChoicePicker } from './ChoicePicker';
 import { useConfirmation } from './Confirmation';
-import { SettingGroup, SettingRow } from './SettingsLayout';
+import { SettingGroup, SettingRow, Switch } from './SettingsLayout';
 
 type Invoke = (name: string, fn: () => Promise<unknown>, success?: string) => unknown;
 type CredentialStore = NonNullable<Settings['credentialStore']>;
@@ -20,6 +20,7 @@ export function AccountOptions({ data, invoke }: { data: AppSnapshot; invoke: In
   const caps = data.backend.capabilities, auth = data.auth, busy = auth.running;
   const player = caps.playerAccount && auth.stored === true;
   const store: CredentialStore = data.settings.credentialStore ?? 'keyring';
+  const offline = data.settings.offlineMode === true;
   const storage = caps.portableCredentials || store === 'portable';
   if (!player && !caps.loginLocale && !caps.logoutDevice && !storage) return null;
   const chooseStore = async (next: CredentialStore) => {
@@ -53,6 +54,17 @@ export function AccountOptions({ data, invoke }: { data: AppSnapshot; invoke: In
         : 'Kept in your system keyring, which locks it. The keyring may ask you to unlock or allow access.'}>
         <div className="filter-pills" role="radiogroup" aria-label="Sign-in storage">{([['keyring', 'System keyring'], ['portable', 'Portable folder']] as const).map(([value, text]) =>
           <button key={value} type="button" role="radio" aria-checked={store === value} className={store === value ? 'active' : undefined} disabled={busy || (value === 'portable' && !caps.portableCredentials)} onClick={() => void chooseStore(value)}>{value === 'portable' ? <FolderLock /> : <KeyRound />}{text}</button>)}</div>
+      </SettingRow>
+    </SettingGroup> : null}
+    {caps.offlinePc && (auth.stored === true || offline) ? <SettingGroup title="Offline play">
+      <SettingRow icon={<WifiOff />} title="Offline mode" detail={offline
+        ? 'Games start on the offline licence saved on this PC, without contacting Microsoft. A game needs one online start first. The Store and friends still need the internet.'
+        : 'Play your installed games with no internet connection. Turning it on makes this PC your offline PC, so do it while you\u2019re online.'}>
+        <Switch label="Offline mode" checked={offline} disabled={busy} onChange={async next => {
+          if (next && !await confirm({ title: 'Make this your offline PC?', confirmLabel: 'Turn on',
+            message: 'Nexus K asks Microsoft to make this PC your account\u2019s offline PC, so your games can start without the internet. Microsoft allows one offline PC per account and limits how often you can change it.' })) return;
+          void invoke('offline-mode', () => window.launcher.updateSettings({ offlineMode: next }), next ? 'Offline mode is on.' : 'Offline mode is off.');
+        }} />
       </SettingRow>
     </SettingGroup> : null}
   </div>;

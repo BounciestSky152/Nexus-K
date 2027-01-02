@@ -19,7 +19,7 @@ import type { ExperimentalUwpStatus, GameLaunchTools, GamePassTier } from '../sh
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
 import { ReactiveBackground } from './ReactiveBackground';
-import { liveBackgrounds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
+import { liveBackgrounds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, wantsGlass, windowGlass, type BackgroundPreference, type ThemePreference } from './theme';
 import { InstallQueueShortcut, previewTasks } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { onRemotePlayEnded, releaseRemotePlay, RemotePlayPage, useRemotePlayStreaming } from './RemotePlay';
@@ -186,6 +186,9 @@ export function AppBackground({ gameRunning = false }: { gameRunning?: boolean }
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
   useEffect(() => { const sync = () => setHidden(document.hidden); document.addEventListener('visibilitychange', sync); return () => document.removeEventListener('visibilitychange', sync); }, []);
   const sound = backgroundSound(background, hidden, gameRunning);
+  // Frosted glass needs a see-through window, which Nexus K can only create when it starts.
+  const glass = wantsGlass(background);
+  useEffect(() => { void window.launcher?.setWindowGlass?.(glass)?.catch(() => undefined); }, [glass]);
   // React only sets `muted` when the element is created, so sound is switched on the element itself.
   useEffect(() => {
     const element = video.current;
@@ -213,6 +216,7 @@ export function AppearanceSettings() {
   const [videoError, setVideoError] = useState('');
   const [importing, setImporting] = useState(false);
   const setBackground = (patch: Partial<BackgroundPreference>) => saveBackground({ ...background, ...patch });
+  const glassMode = useMemo(() => typeof window === 'undefined' ? 'off' : windowGlass(), []);
   async function importMedia(kind: 'video' | 'image') {
     setImporting(true); setVideoError('');
     try {
@@ -280,8 +284,14 @@ export function AppearanceSettings() {
           <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label>
           <label title="Lower values let more of the background show through menus, cards and the sidebar.">Panel opacity<input type="range" min={20} max={100} step={5} value={background.panels} aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
           <label><input type="checkbox" checked={background.motion} onChange={event => setBackground({ motion: event.target.checked })} />Motion</label>
-        </> : null}
+        </> : glassMode !== 'unsupported' ? <label title="Lower values turn Nexus K into frosted glass over your desktop.">Panel opacity<input type="range" min={20} max={100} step={5} value={background.glass} aria-valuetext={`${background.glass}%`} onChange={event => setBackground({ glass: Number(event.target.value) })} /><output>{background.glass}%</output></label> : null}
       </div>
+      {background.kind !== 'none' ? null
+        : glassMode === 'unsupported' ? <p className="muted-text">Steam's Gaming Mode has no desktop to show through Nexus K, so panels stay solid here.</p>
+        : !wantsGlass(background) ? null
+        : glassMode === 'off' ? <div className="background-row glass-restart"><p className="muted-text">Your desktop shows through the panels after Nexus K restarts.</p>
+          <button className="secondary" onClick={() => void window.launcher.relaunchLauncher().catch(error => setVideoError(errorMessage(error)))}><RotateCcw />Restart now</button></div>
+        : <p className="muted-text">{glassMode === 'blurred' ? 'Frosted glass over your desktop.' : "Fogged glass over your desktop. Your desktop doesn't blur windows, so Nexus K fogs it more itself."}</p>}
       {videoError ? <p className="error-text">{videoError}</p> : null}
     </div>
   </section>;

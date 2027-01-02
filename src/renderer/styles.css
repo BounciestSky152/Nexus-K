@@ -181,7 +181,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .home-page { max-width: none; overflow-x: clip; position: relative; isolation: isolate;
   /* The first screen's height. Home's art stays solid down to here and blends into the background only below it. */
   --hm-fold: calc(100vh - 62px); --hm-tail: 34vh; --hm-base: var(--canvas); }
-.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(84px, 6.4vw, 112px); position: relative; display: flex; flex-direction: column; min-height: clamp(480px, 68vh, 700px);
+.hm-stage { --hm-pad-top: 28px; --hm-pad-x: 38px; --hm-tile: clamp(84px, 6.4vw, 112px); position: relative; display: flex; flex-direction: column; min-height: max(480px, var(--hm-fold));
   margin: calc(var(--hm-pad-top) * -1) calc(var(--hm-pad-x) * -1) 0; padding: var(--hm-pad-top) var(--hm-pad-x) 26px; }
 /* The art is solid; it melts into the glow below it, which stays solid to the end of the first screen. */
 .hm-stage-art { position: absolute; top: 0; left: 0; right: 0; height: max(100%, var(--hm-fold)); z-index: -1; overflow: hidden; pointer-events: none;
@@ -239,7 +239,7 @@ html:not([data-gamepad-navigation]) [data-gamepad-card]:has(> :is(.library-card,
 .hm-rail-more svg { width: 22px; height: 22px; }
 .hm-rail-more:hover { background: rgba(255,255,255,.13); transform: translateY(-4px); }
 .hm-rail-more:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-/* Plain space between the spotlight and the first shelf. */
+/* Like a console, the spotlight and its rail fill the first screen; the shelves start below it. */
 .hm-stage + .section-title { margin-top: 46px; }
 /* Both shelves use the same card: square art that lifts on hover, a title and one line under it. */
 .hm-shelf { gap: 15px; }

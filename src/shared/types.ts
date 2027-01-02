@@ -244,6 +244,9 @@ export interface GameOperation {
 
 export interface ExperimentalUwpStatus { installed: boolean; installing: boolean; version?: string; phase?: string; error?: string }
 
+/** Frosted glass: the window is see-through, and 'blurred' when the desktop also blurs what is behind it. */
+export type WindowGlass = 'off' | 'clear' | 'blurred' | 'unsupported';
+
 export interface Settings {
   /** Where the backend keeps the Microsoft sign-in; unset means the system keyring. */
   credentialStore?: 'keyring' | 'portable';
@@ -251,6 +254,8 @@ export interface Settings {
   signInLocale?: string;
   /** Experimental UWP Mode: lets games opt in to wine-pogue. */
   experimentalUwp?: boolean;
+  /** Frosted glass: create the launcher window see-through at the next start. */
+  windowGlass?: boolean;
   runtimeChannel?: RuntimeChannel;
   launcherChannel?: LauncherChannel;
   installRoot: string;
@@ -593,6 +598,13 @@ export interface LauncherApi {
   removeBackgroundImage(): Promise<void>;
   /** A handheld PC or Steam's Gaming Mode, where the Auto layout is Handheld. */
   isHandheldDevice(): boolean;
+  /** How this window was created: see-through for frosted glass, with the desktop blurring behind it or
+   * not; 'unsupported' in Steam's Gaming Mode. */
+  windowGlass(): WindowGlass;
+  /** Saves whether the next start creates a see-through window. */
+  setWindowGlass(enabled: boolean): Promise<void>;
+  /** Closes and starts Nexus K again. */
+  relaunchLauncher(): Promise<void>;
   isDemoTour(): boolean;
   getXboxFriends(): Promise<XboxFriend[]>;
   getXboxInbox(): Promise<XboxConversation[]>;

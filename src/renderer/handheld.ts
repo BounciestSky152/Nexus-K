@@ -55,7 +55,7 @@ export function saveLayout(preference: LayoutPreference, storage?: Storage): voi
   applyLayout(preference === 'auto' ? handheldDevice() ? 'handheld' : 'desktop' : preference);
   window.dispatchEvent(new Event('xodus-layout'));
 }
-/** The launcher window only; the overlay keeps its own compact layout. */
+/** The launcher and overlay windows; the overlay draws its own Handheld look. */
 export function applySavedLayout(): void {
   applyLayout(readLayout());
   window.addEventListener('storage', event => { if (event.key === layoutKey) { applyLayout(readLayout()); window.dispatchEvent(new Event('xodus-layout')); } });
@@ -101,4 +101,22 @@ export function typeInto(field: Pick<Field, 'value' | 'dispatchEvent'> & Partial
   if (setter) setter.call(field, next); else field.value = next;
   try { field.setSelectionRange?.(from + (erase ? 0 : key.length), from + (erase ? 0 : key.length)); } catch { /* No caret to move. */ }
   field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+type BatteryState = { level: number; charging: boolean; chargingTime: number } & EventTarget;
+/** The battery, for the button guide's corner; nothing on a computer without one. */
+export function useBattery(): { level: number; charging: boolean } | undefined {
+  const [battery, setBattery] = useState<{ level: number; charging: boolean }>();
+  useEffect(() => {
+    let state: BatteryState | undefined, stopped = false;
+    // A computer without a battery reports a full one that is charging and done.
+    const update = () => { if (state) setBattery(state.charging && state.level >= 1 && state.chargingTime === 0 ? undefined : { level: state.level, charging: state.charging }); };
+    void (navigator as Navigator & { getBattery?: () => Promise<BatteryState> }).getBattery?.().then(value => {
+      if (stopped) return;
+      state = value; update();
+      value.addEventListener('levelchange', update); value.addEventListener('chargingchange', update);
+    }).catch(() => {});
+    return () => { stopped = true; state?.removeEventListener('levelchange', update); state?.removeEventListener('chargingchange', update); };
+  }, []);
+  return battery;
 }

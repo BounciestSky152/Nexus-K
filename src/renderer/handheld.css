@@ -42,12 +42,12 @@ button.guide-hint:hover { color: #fff; }
 .guide-battery svg { width: 20px; height: 20px; }
 
 /* Controller button glyphs. */
-.handheld-shell kbd { min-width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0 6px; border-radius: 12px; color: #fff; font: 800 12px/1 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
-.handheld-shell kbd.pad-a { background: #107c10; }
-.handheld-shell kbd.pad-b { background: #c8312e; }
-.handheld-shell kbd.pad-x { background: #2463d1; }
-.handheld-shell kbd.pad-y { background: #e0a100; color: #1b1300; }
-.handheld-shell kbd.pad-shoulder { min-width: 32px; height: 22px; border-radius: 6px; background: #3a3e44; color: #e8eaed; font-size: 11px; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd { min-width: 24px; height: 24px; display: inline-grid; place-items: center; padding: 0 6px; border-radius: 12px; color: #fff; font: 800 12px/1 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.pad-a { background: #107c10; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.pad-b { background: #c8312e; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.pad-x { background: #2463d1; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.pad-y { background: #e0a100; color: #1b1300; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.pad-shoulder { min-width: 32px; height: 22px; border-radius: 6px; background: #3a3e44; color: #e8eaed; font-size: 11px; }
 
 /* A clear controller focus ring at arm's length, inside the box so no card clips it. */
 html[data-layout="handheld"][data-gamepad-navigation] [data-gamepad-focus] { outline: 3px solid #f2f3f4 !important; outline-offset: -3px; }
@@ -133,7 +133,7 @@ html[data-layout="handheld"] .touch-keyboard { width: min(980px, var(--hh-vw)); 
 :root[data-theme="light"] .handheld-shell .handheld-tabs .nav-item.active svg { color: currentColor; }
 :root[data-theme="light"] .handheld-guide { background: #e9eaed; border-top-color: rgba(20, 24, 31, 0.072); color: #3b4046; }
 :root[data-theme="light"] .guide-status, :root[data-theme="light"] button.guide-hint:hover { color: #0a0b0c; }
-:root[data-theme="light"] .handheld-shell kbd.pad-shoulder { background: #d4d7db; color: #1b1e22; }
+:root[data-theme="light"] :is(.handheld-shell, .nexus-overlay.handheld) kbd.pad-shoulder { background: #d4d7db; color: #1b1e22; }
 :root[data-theme="light"] .handheld-downloads { color: #212326; }
 :root[data-theme="light"] .handheld-downloads:hover, :root[data-theme="light"] .handheld-downloads.active { background: #d4d7db; }
 :root[data-theme="light"] .handheld-downloads.busy { color: #1d6b1b; background: #dcebd6; }
@@ -156,8 +156,8 @@ html[data-layout="handheld"] .touch-keyboard { width: min(980px, var(--hh-vw)); 
 :root[data-theme="light"] .touch-keyboard button:hover { background: #d4d7db; }
 
 /* PlayStation controllers: their own button colours and shapes. */
-.handheld-shell kbd.ps.pad-a { background: #3b6fd6; }
-.handheld-shell kbd.ps.pad-b { background: #d43e47; }
-.handheld-shell kbd.ps.pad-x { background: #c04f9f; }
-.handheld-shell kbd.ps.pad-y { background: #18986c; color: #fff; }
-.handheld-shell kbd.ps.pad-shoulder { min-width: 30px; padding: 0 7px; font-size: 10.5px; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-a { background: #3b6fd6; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-b { background: #d43e47; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-x { background: #c04f9f; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-y { background: #18986c; color: #fff; }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-shoulder { min-width: 30px; padding: 0 7px; font-size: 10.5px; }

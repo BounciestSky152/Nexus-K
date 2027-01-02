@@ -5,7 +5,9 @@ import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartySt
 import type { XboxGameSession, XboxPlayerProfile } from '../shared/xbox-social';
 import { Paged } from './Paged';
 
-type Tab = 'friends' | 'messages' | 'party';
+export type SocialTab = 'friends' | 'messages' | 'party';
+/** The counts the social tabs show, for a tab bar drawn outside the panel (Handheld mode). */
+export type SocialSummary = { online: number; unread: number; party?: number; invites: number };
 /**
  * Whether the backend keeps one social process running. Without it each refresh starts a backend
  * process that reads the system keyring, so automatic refreshes slow right down.
@@ -64,8 +66,15 @@ export function Avatar({ src, name, size = 36 }: { src?: string | null; name: st
 }
 
 /** Friends, messages and Xbox voice party for the in-game overlay. */
-export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
-  const [tab, setTab] = useState<Tab>('friends');
+/**
+ * Friends, messages and party. The overlay can choose the tab (LB and RB) and draw the tabs itself:
+ * `bare` leaves them out, and `summary` reports the counts they show.
+ */
+export function OverlaySocial({ visibleKey, tab: chosen, onTab, bare = false, initialTab = false, summary }: {
+  visibleKey: number; tab?: SocialTab; onTab?: (tab: SocialTab) => void; bare?: boolean; initialTab?: boolean; summary?: (counts: SocialSummary) => void;
+}) {
+  const [ownTab, setOwnTab] = useState<SocialTab>('friends');
+  const tab = chosen ?? ownTab;
   const [account, setAccount] = useState<string>();
   const [checked, setChecked] = useState(false);
   const [friends, setFriends] = useState<XboxFriend[]>([]);
@@ -130,6 +139,19 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
     if (party.phase === 'connected' || party.phase === 'idle') void load();
   }, [party.phase]);
 
+  // A new tab, whether clicked or chosen with LB and RB, closes any conversation or picker.
+  const tabSeen = useRef(tab);
+  useEffect(() => {
+    if (tabSeen.current === tab) return;
+    tabSeen.current = tab;
+    setChat(undefined); setAdding(false);
+    if (tab === 'party') void load();
+  }, [tab]);
+  function select(next: SocialTab) {
+    if (next === tab) { setChat(undefined); setAdding(false); if (next === 'party') void load(); }
+    setOwnTab(next); onTab?.(next);
+  }
+
   const sorted = useMemo(() => [...friends]
     .filter(friend => !query || friend.gamertag.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => Number(b.online) - Number(a.online) || Number(b.favorite) - Number(a.favorite) || a.gamertag.localeCompare(b.gamertag)), [friends, query]);
@@ -137,25 +159,29 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   const unread = inbox.filter(thread => thread.unread).length;
   const partyActive = party.phase === 'connected' || party.phase === 'connecting' || party.phase === 'leaving';
   const join = { party, invites, account, asked, ask: (xuid: string) => setAsked(list => [...list, xuid]), fail: setError };
+  const partyCount = partyActive ? party.members.length || undefined : undefined;
+  const summaryKey = `${online}:${unread}:${partyActive ? partyCount ?? 0 : -1}:${invites.length}`;
+  useEffect(() => { summary?.({ online, unread, party: partyActive ? partyCount ?? 0 : undefined, invites: invites.length }); }, [summaryKey]);
+  const refresh = <button className="social-refresh" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => void load(true)}>{loading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>;
 
-  if (checked && !account) return <section className="overlay-card overlay-social"><div className="social-empty">
+  if (checked && !account) return <section className="overlay-card overlay-social" data-gamepad-column><div className="social-empty">
     <Users /><strong>Friends need sign-in</strong>
     <p>Sign in with your Microsoft account in Nexus K, and make sure Settings → Xodus backend is up to date.</p>
   </div></section>;
 
-  return <section className="overlay-card overlay-social">
-    <nav className="social-tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} onClick={() => { setTab('friends'); setChat(undefined); setAdding(false); }}><Users />Friends{online ? <b>{online}</b> : null}</button>
-      <button role="tab" aria-selected={tab === 'messages'} className={tab === 'messages' ? 'active' : ''} onClick={() => { setTab('messages'); setChat(undefined); }}><MessageSquare />Messages{unread ? <b className="alert">{unread}</b> : null}</button>
-      <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} onClick={() => { setTab('party'); setChat(undefined); void load(); }}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
-      <button className="social-refresh" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => void load(true)}>{loading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
-    </nav>
+  return <section className="overlay-card overlay-social" data-gamepad-column>
+    {bare ? null : <nav className="social-tabs" role="tablist">
+      <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} data-gamepad-initial={initialTab && tab === 'friends' ? '' : undefined} onClick={() => select('friends')}><Users />Friends{online ? <b>{online}</b> : null}</button>
+      <button role="tab" aria-selected={tab === 'messages'} className={tab === 'messages' ? 'active' : ''} data-gamepad-initial={initialTab && tab === 'messages' ? '' : undefined} onClick={() => select('messages')}><MessageSquare />Messages{unread ? <b className="alert">{unread}</b> : null}</button>
+      <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} data-gamepad-initial={initialTab && tab === 'party' ? '' : undefined} onClick={() => select('party')}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
+      {refresh}
+    </nav>}
     {error ? <p className="social-error">{error}</p> : null}
     <div className="social-body">
       {!chat && tab !== 'party' && invites.length ? <div className="social-invite-banner" role="status">
         <Headphones /><span><strong>{invites[0].gamertag}</strong> invited you to a party{invites.length > 1 ? ` · ${invites.length - 1} more` : ''}</span>
         <JoinButton invite={invites[0]} inParty={Boolean(party.id)} fail={setError} />
-        {invites.length > 1 ? <button className="social-banner-more" onClick={() => setTab('party')}>View all</button> : null}
+        {invites.length > 1 ? <button className="social-banner-more" onClick={() => select('party')}>View all</button> : null}
         <DismissInvite invite={invites[0]} fail={setError} />
       </div> : null}
       {chat ? <Conversation account={account!} peer={chat} back={() => setChat(undefined)} /> : null}
@@ -164,6 +190,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
         <div className="social-search-row">
           <label className="social-search"><Search /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a friend" aria-label="Find a friend" /></label>
           <button className="social-add-friend" onClick={() => setAdding(true)} title="Search any gamertag and send a friend request"><UserPlus />Add friend</button>
+          {bare ? refresh : null}
         </div>
         {sorted.length ? <Paged key={query} className="social-list" label="friends" items={sorted} keyOf={friend => friend.xuid} render={friend => <div className="social-row">
           <button className="social-person" onClick={() => setChat({ xuid: friend.xuid, name: friend.gamertag, avatar: friend.avatarUrl })}>
@@ -372,7 +399,7 @@ export function InvitePicker({ friends, members, ready, back }: { friends: XboxF
 
   return <div className="social-invite">
     <header>
-      <button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Invite to party</strong>
+      <button className="social-icon" data-gamepad-detail-back onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Invite to party</strong>
       {pending.length || progress ? <button className="party-primary" disabled={!ready || Boolean(progress)} onClick={() => void inviteAll()}
         title={lower ? 'Invites every friend that matches your search' : 'Invites every friend who is not in the party yet'}>
         {progress ? <><LoaderCircle className="spin" />{progress.done}/{progress.total}</> : <><UserPlus />{lower ? `Invite ${pending.length} shown` : `Invite all ${pending.length}`}</>}
@@ -439,7 +466,7 @@ export function AudioDevicesPanel({ voice, back }: { voice: XboxVoiceState; back
       }} /></>;
   };
   return <div className="social-invite audio-devices">
-    <header><button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Audio devices</strong>
+    <header><button className="social-icon" data-gamepad-detail-back onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Audio devices</strong>
       <button className="social-icon audio-devices-refresh" onClick={refresh} aria-label="Refresh the device list" title="Refresh the device list"><RefreshCw /></button></header>
     {section('input')}{section('output')}
     {error ? <p className="social-error">{error}</p> : null}
@@ -483,7 +510,7 @@ export function AddFriendPicker({ account, friends, back }: { account?: string; 
   }
   const friendIds = new Set(friends.map(friend => friend.xuid));
   return <div className="social-invite">
-    <header><button className="social-icon" onClick={back} aria-label="Back to friends"><ArrowLeft /></button><strong>Add a friend</strong></header>
+    <header><button className="social-icon" data-gamepad-detail-back onClick={back} aria-label="Back to friends"><ArrowLeft /></button><strong>Add a friend</strong></header>
     <label className="social-search"><Search /><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search any gamertag" aria-label="Search any gamertag"
       onKeyDown={event => { if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery(''); } }} /></label>
     {found.length ? <Paged key={term} className="social-list" label="players" items={found} keyOf={person => person.xuid} render={person => {
@@ -514,7 +541,7 @@ export function KickPicker({ members, name, avatar, back }: { members: { xuid: s
     finally { setBusy(undefined); }
   }
   return <div className="social-invite">
-    <header><button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Kick from party</strong></header>
+    <header><button className="social-icon" data-gamepad-detail-back onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Kick from party</strong></header>
     {members.length ? <Paged className="social-list" label="party members to kick" items={members} keyOf={member => member.xuid} render={member => <div className="social-row">
       <span className="social-person static"><Avatar src={avatar(member.xuid)} name={name(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{member.role === 'owner' ? <small>Party leader</small> : null}</span></span>
       <button className={`party-ask ${confirm === member.xuid ? 'danger' : ''}`} disabled={Boolean(busy)} onClick={() => void kick(member.xuid)} onBlur={() => setConfirm(current => current === member.xuid ? undefined : current)}>
@@ -556,7 +583,7 @@ export function SoundboardPanel({ ready, back }: { ready: boolean; back: () => v
   }
   const sounds = [...BUILTIN_SOUNDS.map(sound => ({ key: `builtin:${sound.id}`, name: sound.name, id: undefined as string | undefined })), ...custom.map(sound => ({ key: `custom:${sound.id}`, name: sound.name, id: sound.id }))];
   return <div className="social-invite">
-    <header><button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Soundboard</strong>
+    <header><button className="social-icon" data-gamepad-detail-back onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Soundboard</strong>
       <span className="soundboard-tools">
         {custom.length ? <button className="party-ask" aria-pressed={editing} onClick={() => setEditing(current => !current)}>{editing ? 'Done' : 'Edit'}</button> : null}
         <button className="party-primary" onClick={() => void add()} title="Add an MP3, OGG, WAV or other sound up to 5 MB"><Plus />Add sound</button>
@@ -698,7 +725,7 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
   }, [last, messages, deleted]);
   const older = first > 0, newer = last < ordered.length;
   return <div className="social-chat">
-    <header><button className="social-icon" onClick={selecting ? stopSelecting : back} aria-label={selecting ? 'Cancel selection' : 'Back'}>{selecting ? <X /> : <ArrowLeft />}</button>
+    <header><button className="social-icon" data-gamepad-detail-back onClick={selecting ? stopSelecting : back} aria-label={selecting ? 'Cancel selection' : 'Back'}>{selecting ? <X /> : <ArrowLeft />}</button>
       {selecting ? <strong>{selected.size ? `${selected.size} selected` : 'Select messages'}</strong> : <><Avatar src={peer.avatar} name={peer.name} size={30} /><strong>{peer.name}</strong></>}
       {selecting ? <button type="button" className="social-icon chat-delete" disabled={!selected.size} onClick={removeSelected} aria-label={`Delete ${selected.size} selected ${selected.size === 1 ? 'message' : 'messages'}`}
         title="Delete from Nexus K on this computer. Xbox keeps its copy, and the other person still sees them."><Trash2 /></button>

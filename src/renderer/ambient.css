@@ -397,6 +397,65 @@
 .social-add-friend:is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); }
 :root[data-theme="light"] .social-add-friend { background: rgba(15, 23, 42, .07); }
 
+/* The refresh button beside the friend search, where the tabs are drawn outside the panel (Handheld mode). */
+.social-search-row .social-refresh { flex: none; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .08); color: inherit; cursor: pointer; }
+.social-search-row .social-refresh svg { width: 17px; height: 17px; }
+.social-search-row .social-refresh:not(:disabled):is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); }
+:root[data-theme="light"] .social-search-row .social-refresh { background: rgba(15, 23, 42, .07); }
+
+/* Kilohertz in Handheld mode, built like Nexus K's own Handheld mode: tabs along the top that LB and RB
+   switch, one panel at a time with bigger targets, and the button guide along the bottom. The page is
+   scaled to the screen (--hh-zoom), and touch, mouse and keyboard still work. */
+.nexus-overlay.handheld { padding: 0; gap: 0; grid-template-rows: 64px minmax(0, 1fr) auto; }
+.overlay-hh-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; padding: 0 20px; }
+.overlay-hh-switch { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.overlay-hh-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.overlay-hh-tabs button { position: relative; flex: none; height: 42px; min-width: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 15px; border: 0; border-radius: 21px;
+  background: transparent; color: #c3c7cc; font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .06s ease; touch-action: manipulation; }
+.overlay-hh-tabs button svg { width: 20px; height: 20px; flex: none; }
+.overlay-hh-tabs button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.overlay-hh-tabs button.active { background: #eceef0; color: #15171a; }
+.overlay-hh-tabs button b { position: absolute; top: 1px; right: 1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #4a4f57; color: #fff; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center; }
+.overlay-hh-tabs button b.alert { background: var(--green); color: var(--on-accent); }
+.overlay-hh-tabs button.active b { position: static; background: rgba(21, 23, 26, .12); color: #15171a; }
+.overlay-hh-player { justify-self: end; display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .14); }
+.overlay-hh-body { min-height: 0; display: flex; flex-direction: column; padding: 2px 20px 14px; }
+.overlay-hh-body > * { flex: 1 1 0; min-height: 0; }
+.overlay-hh-social { display: flex; flex-direction: column; }
+.overlay-hh-social[hidden] { display: none; }
+.nexus-overlay.handheld .overlay-social { flex: 1 1 0; height: auto; min-height: 0; }
+.nexus-overlay.handheld .nexus-overlay-empty { flex: none; margin: auto; padding: 28px 36px; font-size: 15px; }
+/* Game: the game's art on top, and Resume, Nexus K and Quit as one row of big buttons under it. */
+.overlay-hh-game { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 12px; }
+.overlay-hh-game .overlay-now { min-height: 0; }
+.overlay-hh-game .overlay-now .copy { padding: 0 26px 22px; margin-top: -70px; gap: 8px; }
+.overlay-hh-game .overlay-now h1 { font-size: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overlay-hh-game .overlay-now .meta { font-size: 14px; }
+.overlay-hh-actions { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 0; }
+.nexus-overlay.handheld .overlay-actions button { min-height: 62px; padding: 0 22px; font-size: 16px; line-height: 1.2; touch-action: manipulation; }
+.nexus-overlay.handheld .overlay-actions button svg { width: 22px; height: 22px; }
+.overlay-hh-actions button:not(.primary-action):not(:hover):not(:focus-visible) { background: rgba(28, 31, 37, .82); border-color: rgba(255, 255, 255, .08); }
+.overlay-hh-status .overlay-section:first-child { border-top: 0; }
+/* Achievements, friends and conversations use the width: two columns that turn pages together. */
+.nexus-overlay.handheld .overlay-achievements { padding: 16px 20px; gap: 12px; }
+.nexus-overlay.handheld .overlay-achievements .achievements-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.nexus-overlay.handheld :is(.overlay-pills button, .social-tabs button) { min-height: 38px; padding: 0 16px; font-size: 14px; touch-action: manipulation; }
+.nexus-overlay.handheld .social-body { padding: 14px 16px; gap: 10px; }
+.nexus-overlay.handheld .social-list > .paged-items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+.nexus-overlay.handheld .social-person { padding: 9px 10px; }
+.nexus-overlay.handheld .social-name strong { font-size: 15px; }
+.nexus-overlay.handheld :is(.social-search, .social-add-friend) { min-height: 44px; font-size: 14px; }
+.nexus-overlay.handheld .social-search input { font-size: 14px; }
+.nexus-overlay.handheld :is(.social-icon, .social-search-row .social-refresh) { width: 42px; height: 42px; }
+.nexus-overlay.handheld .overlay-hh-guide { padding: 0 20px; }
+:root[data-theme="light"] .overlay-hh-tabs button { color: #3b4046; }
+:root[data-theme="light"] .overlay-hh-tabs button:hover { background: rgba(15, 23, 42, .07); color: #121418; }
+:root[data-theme="light"] .overlay-hh-tabs button.active { background: #15171a; color: #f4f5f6; }
+:root[data-theme="light"] .overlay-hh-tabs button b:not(.alert) { background: #d3d6db; color: #121418; }
+:root[data-theme="light"] .overlay-hh-tabs button.active b { background: rgba(255, 255, 255, .2); color: #f4f5f6; }
+:root[data-theme="light"] .overlay-hh-player { box-shadow: 0 0 0 2px rgba(15, 23, 42, .12); }
+:root[data-theme="light"] .overlay-hh-actions button:not(.primary-action):not(:hover):not(:focus-visible) { background: rgba(255, 255, 255, .9); border-color: rgba(15, 23, 42, .1); }
+
 /* Game tab: the running game's Xbox session, game invites you got, and online friends to invite. */
 .game-session { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; background: rgba(255, 255, 255, .05); }
 .game-session > svg { width: 22px; height: 22px; flex: none; color: var(--accent-text); }

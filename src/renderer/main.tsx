@@ -15,7 +15,8 @@ applySavedTheme();
 const view = window.location.hash;
 if (view === '#overlay') document.documentElement.dataset.view = 'overlay';
 if (view === '#toast') document.documentElement.dataset.view = 'toast';
-if (!view) applySavedLayout();
+// The launcher and the overlay follow Settings › Handheld mode; toasts and the voice host keep their own size.
+if (!view || view === '#overlay') applySavedLayout();
 ReactDOM.createRoot(document.getElementById('root')!).render(
   // #xbox-media is the hidden window that owns Xbox party audio.
   view === '#xbox-media' ? <XboxVoiceHost api={window.launcher} />

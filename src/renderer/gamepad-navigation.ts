@@ -351,6 +351,17 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
             if (parent) parent.scrollTop += Math.min(260, parent.clientHeight * 0.5);
           }
         }
+        // Side-by-side panels marked data-gamepad-column (the overlay's game and friends columns) need not line up:
+        // left and right cross to the nearest control in the next panel instead of stopping at the edge.
+        const column = !target && scope === doc && (direction === 'left' || direction === 'right') ? element.closest<HTMLElement>('[data-gamepad-column]') : null;
+        if (column) {
+          const edge = column.getBoundingClientRect(), from = focusBox(element).getBoundingClientRect(), middle = (from.top + from.bottom) / 2;
+          const beside = (other: HTMLElement) => { const rect = other.getBoundingClientRect(); return direction === 'right' ? rect.left >= edge.right - 1 : rect.right <= edge.left + 1; };
+          const next = [...doc.querySelectorAll<HTMLElement>('[data-gamepad-column]')].filter(other => other !== column && visible(other) && beside(other))
+            .sort((a, b) => Math.abs(a.getBoundingClientRect().left - edge.left) - Math.abs(b.getBoundingClientRect().left - edge.left))[0];
+          const gap = (item: HTMLElement) => { const rect = focusBox(item).getBoundingClientRect(); return Math.abs((rect.top + rect.bottom) / 2 - middle); };
+          if (next) target = candidates(next).sort((a, b) => gap(a) - gap(b))[0];
+        }
         // Handheld mode's top bar holds the page tabs: down enters the page and up from its top returns to the tab.
         const handheldBar = scope === doc ? doc.querySelector<HTMLElement>('.handheld-shell .topbar') : null;
         if (!target && handheldBar && direction === 'down' && handheldBar.contains(element)) { enterPage(); return; }

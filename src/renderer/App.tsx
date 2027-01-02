@@ -6,7 +6,7 @@ import { recentlyInstalledGames } from './home-shelves';
 import { NotificationBell, useNotifications } from './Notifications';
 import { AccountOptions } from './AccountOptions';
 import { TouchKeyboard } from './TouchKeyboard';
-import { layouts, padCommand, saveLayout, useLayout, useLayoutPreference, viewportZoom } from './handheld';
+import { layouts, padCommand, saveLayout, useBattery, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
 import { ArrowDownToLine, Ban, Info, Check, ChevronDown, ChevronRight, ChevronUp, HardDriveDownload, CircleAlert, CircleUserRound, Clock3, Cog, Download, FolderOpen, Gamepad2, GitBranch, HardDrive, Home, Library, LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2, Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers, MonitorPlay, Battery, BatteryCharging, BatteryLow, Cloud, LayoutGrid } from 'lucide-react';
@@ -121,23 +121,6 @@ function useClock(): string {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 15_000); return () => window.clearInterval(timer); }, []);
   return now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-type BatteryState = { level: number; charging: boolean; chargingTime: number } & EventTarget;
-function useBattery(): { level: number; charging: boolean } | undefined {
-  const [battery, setBattery] = useState<{ level: number; charging: boolean }>();
-  useEffect(() => {
-    let state: BatteryState | undefined, stopped = false;
-    // A computer without a battery reports a full one that is charging and done.
-    const update = () => { if (state) setBattery(state.charging && state.level >= 1 && state.chargingTime === 0 ? undefined : { level: state.level, charging: state.charging }); };
-    void (navigator as Navigator & { getBattery?: () => Promise<BatteryState> }).getBattery?.().then(value => {
-      if (stopped) return;
-      state = value; update();
-      value.addEventListener('levelchange', update); value.addEventListener('chargingchange', update);
-    }).catch(() => {});
-    return () => { stopped = true; state?.removeEventListener('levelchange', update); state?.removeEventListener('chargingchange', update); };
-  }, []);
-  return battery;
 }
 
 /** Handheld mode's button guide. B and Y can also be tapped; the time and battery sit on the right. */

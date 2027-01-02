@@ -8,23 +8,26 @@ const PAGER = 38;
  * A list that shows as many rows as fit its space, with page buttons instead of a scrollbar.
  * The box takes its size from the layout, never from its rows, so the measurement can't feed back on
  * itself; it only keeps room for one row (plus the page buttons when there is more than one row).
- * Rows are expected to share one height.
+ * Rows are expected to share one height. A list laid out as a grid pages by whole rows of its columns.
  */
 export function Paged<T>({ items, keyOf, render, label, as = 'div', className = '', listClassName = '', style }: {
   items: T[]; keyOf: (item: T) => string; render: (item: T) => ReactNode; label: string;
   as?: 'div' | 'ul'; className?: string; listClassName?: string; style?: CSSProperties;
 }) {
   const box = useRef<HTMLDivElement>(null), list = useRef<HTMLElement | null>(null);
-  const [fit, setFit] = useState(0), [least, setLeast] = useState<number>(), [page, setPage] = useState(0);
+  const [fit, setFit] = useState(0), [columns, setColumns] = useState(1), [least, setLeast] = useState<number>(), [page, setPage] = useState(0);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
     const measure = () => {
       const row = list.current?.firstElementChild as HTMLElement | null;
       if (!row || !list.current) return;
-      const gap = parseFloat(getComputedStyle(list.current).rowGap) || 0, height = row.offsetHeight + gap, room = element.clientHeight + gap;
+      const style = getComputedStyle(list.current);
+      const gap = parseFloat(style.rowGap) || 0, height = row.offsetHeight + gap, room = element.clientHeight + gap;
+      const across = Math.max(1, (style.gridTemplateColumns || '').split(' ').filter(track => track && track !== 'none').length);
       const all = Math.floor(room / height);
-      const next = items.length <= all ? all : Math.max(1, Math.floor((room - PAGER) / height));
+      const next = items.length <= all * across ? all : Math.max(1, Math.floor((room - PAGER) / height));
+      setColumns(current => current === across ? current : across);
       const floor = row.offsetHeight + (items.length > 1 ? PAGER : 0);
       setFit(current => current === next ? current : next);
       setLeast(current => current === floor ? current : floor);
@@ -34,7 +37,7 @@ export function Paged<T>({ items, keyOf, render, label, as = 'div', className = 
     observer.observe(element);
     return () => observer.disconnect();
   }, [items.length]);
-  const size = fit || 1, pages = Math.max(1, Math.ceil(items.length / size)), current = Math.min(page, pages - 1);
+  const size = (fit || 1) * columns, pages = Math.max(1, Math.ceil(items.length / size)), current = Math.min(page, pages - 1);
   const Items = as;
   return <div className={`paged ${className}`} ref={box} style={{ minHeight: least, ...style }}>
     <Items className={`paged-items ${listClassName}`} ref={(node: HTMLElement | null) => { list.current = node; }}>

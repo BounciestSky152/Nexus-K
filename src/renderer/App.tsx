@@ -382,9 +382,11 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
   }
   return <section className="settings-card compact appearance-card">
     <div className="settings-heading"><div className="settings-icon"><Layers /></div><div><h2>Kilohertz overlay</h2>
-      <p>{shortcut ? <>While a game is running, press <kbd>{label}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below or the command.'}</p></div></div>
+      <p>{shortcut ? <>{settings.overlayAlways ? 'While Nexus K is open' : 'While a game is running'}, press <kbd>{label}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below or the command.'}</p></div></div>
     <h3 className="settings-subheading">Shortcut</h3>
     <FilterPills label="Overlay shortcut" value={shortcut} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} />
+    <div className="background-row"><label title="Nexus K holds the key the whole time it's open, so no other app can use it."><input type="checkbox" disabled={!shortcut} checked={settings.overlayAlways === true} onChange={event => saveSettings({ overlayAlways: event.target.checked })} />Also in games started from GOG Galaxy, Steam or anywhere else</label></div>
+    {settings.overlayAlways && shortcut ? <p className="fine-print">Nexus K must be open (it can be minimised). GOG Galaxy and Steam use Shift+Tab for their own overlays, so pick another key if theirs gets in the way. Play time and achievements only show for Nexus K's own games; friends, messages and party work everywhere.</p> : null}
     <div className="button-row">
       <button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button>
       <button className="secondary" disabled={!shortcut} onClick={() => void askAgain()} title="Release and register the shortcut again so your desktop asks for it."><RefreshCw />Ask the system again</button>

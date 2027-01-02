@@ -271,6 +271,8 @@ export interface Settings {
   firstRunCompleted?: boolean;
   /** Global shortcut for the in-game overlay; empty turns it off. */
   overlayShortcut?: string;
+  /** Keep the overlay shortcut while Nexus K is open, for games it didn't start; off unless turned on. */
+  overlayAlways?: boolean;
 }
 
 export interface LauncherUpdate {

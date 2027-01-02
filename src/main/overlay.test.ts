@@ -48,6 +48,22 @@ describe('Kilohertz overlay', () => {
     expect(overlay.visible).toBe(false);
   });
 
+  it('can keep the shortcut while Nexus K is open, for games started from GOG Galaxy or elsewhere', () => {
+    const overlay = new NexusOverlay({ createWindow: () => fakeWindow() as any, showLauncher: vi.fn() });
+    overlay.setShortcut('Super+Escape');
+    expect(h.registered.size).toBe(0);
+    overlay.setAlways(true);
+    expect([...h.registered.keys()]).toEqual(['Super+Escape']);
+    h.registered.get('Super+Escape')!();
+    expect(overlay.visible).toBe(true);
+    overlay.setGameActive(true);
+    overlay.setGameActive(false);
+    expect([...h.registered.keys()]).toEqual(['Super+Escape']);
+    overlay.setAlways(false);
+    expect(h.registered.size).toBe(0);
+    overlay.dispose();
+  });
+
   it('reports a shortcut another app holds and can be turned off', () => {
     const overlay = new NexusOverlay({ createWindow: () => fakeWindow() as any, showLauncher: vi.fn() });
     overlay.setGameActive(true);

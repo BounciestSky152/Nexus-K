@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Kilohertz in games from anywhere.** A new option in Settings > Kilohertz overlay, **Also in games started from GOG Galaxy, Steam or anywhere else**, keeps the overlay key working the whole time Nexus K is open, not only while one of its own games runs. Friends, messages and party work over any game; play time and achievements still only show for Nexus K's games. It's off unless you turn it on, because Nexus K then holds the key the whole time.
 - **The Kilohertz overlay is see-through again.** Since 0.0.49.87 the overlay had a solid dark backing whenever the background was Off, which hid the game behind it, and with a wallpaper on it was tinted by Panel opacity. It's transparent over the game again in every case.
 - **Home is cinematic.** The featured-game spotlight (the big title, blurb and buttons) is gone. Home's first screen is now the chosen game's art filling the window behind one big row of your recent games (up to 12), with just its name, status and a Details button underneath. Selecting a tile changes the art, and selecting it again plays the game (or shows its install). Recently installed, Game Pass and the rest are below, out of sight until you scroll.
 - **Bigger on big screens.** Nexus K now scales the whole interface up sooner: about 20% larger on a 1080p screen, 60% on 1440p and 140% on 4K (before the system's own display scaling). The new **Interface size** setting in Settings > Appearance (Smaller, Default, Large, Larger, Largest) makes everything larger or smaller on top of that.

@@ -2,6 +2,10 @@
 
 <img src="assets/icon.png" width="96" alt="Nexus K" />
 
+# ANYONE ON A VERSION OLDER THAN 0.0.49.82 MUST GRAB THE LATEST VERSION OF NEXUS K TO UPDATE THEIR INSTALLATION
+
+
+
 # Nexus K
 
 **A console-style launcher for your Microsoft Store and Game Pass PC games on Linux, with more freedom and tweaks.**
@@ -138,7 +142,7 @@ Gaming Mode. Mouse and keyboard still work.
   **Settings → Appearance** or from the sun/moon button at the top.
 - **Dynamic backgrounds.** Animated Aurora, Waves, Nebula or Grid backgrounds, or your
   own video (with its sound, if you like), with dim and panel-opacity sliders and a
-  motion switch.
+  motion switch.SIZE
 - **Xbox-style controls.** Rounded pill buttons throughout, quick page transitions,
   card hover effects and status animations, with reduced-motion support.
 - **Scales with your screen.** The interface grows with the window resolution, so it

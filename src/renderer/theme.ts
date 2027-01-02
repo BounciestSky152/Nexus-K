@@ -7,8 +7,8 @@ export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent; customA
 /** `panels` is panel opacity in percent while a background is on (100 = solid). */
 export interface BackgroundPreference {
   kind: BackgroundKind; video?: string; image?: string; dim: number; motion: boolean; panels: number;
-  /** Panel opacity with the background Off; below 100 the window turns to frosted glass over the desktop. */
-  glass: number;
+  /** With Background Off: make the window see-through, so the desktop shows behind the glass (from the next start). */
+  desktop: boolean;
   /** Play the video background's own sound, at this volume (0–100). */
   audio: boolean; volume: number;
 }
@@ -38,7 +38,7 @@ const accentKey = 'xodus-nexus.accent';
 const customKey = 'xodus-nexus.accent-custom';
 const backgroundKey = 'xodus-nexus.background';
 export const defaultTheme: ThemePreference = { mode: 'dark', accent: 'green' };
-export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true, panels: 80, glass: 100, audio: false, volume: 60 };
+export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true, panels: 80, desktop: false, audio: false, volume: 60 };
 const hexPattern = /^#[0-9a-f]{6}$/i;
 
 const storageOf = (storage?: Storage) => storage ?? window.localStorage;
@@ -68,9 +68,8 @@ export function readBackground(storage?: Storage): BackgroundPreference {
     if (kind === 'video' && !video || kind === 'image' && !image) kind = 'none';
     const dim = typeof parsed.dim === 'number' && Number.isFinite(parsed.dim) ? Math.max(0, Math.min(90, Math.round(parsed.dim))) : defaultBackground.dim;
     const panels = typeof parsed.panels === 'number' && Number.isFinite(parsed.panels) ? Math.max(20, Math.min(100, Math.round(parsed.panels))) : defaultBackground.panels;
-    const glass = typeof parsed.glass === 'number' && Number.isFinite(parsed.glass) ? Math.max(20, Math.min(100, Math.round(parsed.glass))) : defaultBackground.glass;
     const volume = typeof parsed.volume === 'number' && Number.isFinite(parsed.volume) ? Math.max(0, Math.min(100, Math.round(parsed.volume))) : defaultBackground.volume;
-    return { kind, dim, motion: parsed.motion !== false, panels, glass, audio: parsed.audio === true, volume, ...(video ? { video } : {}), ...(image ? { image } : {}) };
+    return { kind, dim, motion: parsed.motion !== false, panels, desktop: parsed.desktop === true, audio: parsed.audio === true, volume, ...(video ? { video } : {}), ...(image ? { image } : {}) };
   } catch { return defaultBackground; }
 }
 
@@ -143,8 +142,8 @@ export function applyTheme(theme: ThemePreference, root: HTMLElement = document.
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
 }
 
-/** Frosted glass: the background is Off and its panels are see-through. */
-export const wantsGlass = (background: BackgroundPreference) => background.kind === 'none' && background.glass < 100;
+/** See-through to the desktop: Background Off with "Show my desktop behind Nexus K" on. */
+export const wantsDesktopGlass = (background: BackgroundPreference) => background.kind === 'none' && background.desktop;
 
 /** How this window was created: see-through or not ('unsupported' in Steam's Gaming Mode). */
 export function windowGlass(): WindowGlass {
@@ -152,16 +151,14 @@ export function windowGlass(): WindowGlass {
 }
 
 export function applyBackground(background: BackgroundPreference, root: HTMLElement = document.documentElement, mode: WindowGlass = windowGlass()): void {
-  // Frosted glass needs a see-through window; until Nexus K restarts with one, Off stays solid. Where the
-  // desktop doesn't blur what's behind, the glass carries a denser fog of its own.
-  const glass = (mode === 'clear' || mode === 'blurred') && wantsGlass(background);
-  if (glass) { root.dataset.background = 'glass'; root.dataset.glass = mode; } else {
-    delete root.dataset.glass;
-    if (background.kind === 'none') delete root.dataset.background; else root.dataset.background = background.kind;
-  }
+  // No wallpaper is frosted glass: panels still follow Panel opacity and blur what's behind them.
+  root.dataset.background = background.kind === 'none' ? 'glass' : background.kind;
+  // In a see-through window the desktop shows behind that glass, fogged; more densely where the desktop
+  // doesn't blur it. A window only becomes see-through when Nexus K starts.
+  if ((mode === 'clear' || mode === 'blurred') && wantsDesktopGlass(background)) root.dataset.glass = mode; else delete root.dataset.glass;
   root.dataset.motion = background.motion ? 'on' : 'off';
   root.style.setProperty('--bg-dim', String(background.dim / 100));
-  root.style.setProperty('--panel-opacity', String((glass ? background.glass : background.panels) / 100));
+  root.style.setProperty('--panel-opacity', String(background.panels / 100));
 }
 
 export function saveTheme(theme: ThemePreference, storage?: Storage): void {

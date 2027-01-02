@@ -67,7 +67,7 @@ describe('Settings diagnostics', () => {
 });
 
 it('plays a video background sound only when it is on and nothing should silence it', () => {
-  const video = { kind: 'video' as const, video: 'nexus-media://background/video-a.mp4', dim: 55, motion: true, panels: 80, glass: 100, audio: true, volume: 60 };
+  const video = { kind: 'video' as const, video: 'nexus-media://background/video-a.mp4', dim: 55, motion: true, panels: 80, desktop: false, audio: true, volume: 60 };
   expect(backgroundSound(video, false, false)).toBe(true);
   expect(backgroundSound({ ...video, audio: false }, false, false)).toBe(false);
   expect(backgroundSound(video, true, false)).toBe(false);

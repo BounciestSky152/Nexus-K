@@ -113,14 +113,14 @@ html[data-layout="handheld"] .game-context-menu { max-height: calc(var(--hh-vh) 
 html[data-layout="handheld"] .notification-panel { width: min(340px, calc(var(--hh-vw) - 32px)); max-height: min(520px, calc(var(--hh-vh) - 110px)); }
 html[data-layout="handheld"] .toast { width: min(430px, calc(var(--hh-vw) - 44px)); }
 html[data-layout="handheld"] .search-box { width: min(500px, calc(var(--hh-vw) * .52)); }
-html[data-layout="handheld"] .hm-stage.cinematic { --hm-tile: 128px; padding-bottom: 20px; }
+html[data-layout="handheld"] .hm-stage.cinematic { --hm-tile: clamp(128px, calc(var(--hh-vh, 100vh) * .3), 240px); padding-bottom: 20px; }
 html[data-layout="handheld"] .hm-stage .hm-title { font-size: clamp(26px, calc(var(--hh-vw) * .034), 40px); }
 /* Home on a handheld: the spotlight fills the screen under the tabs, with the next row just peeking in. */
 html[data-layout="handheld"] .home-page { --hm-fold: calc(var(--hh-vh, 100vh) - 108px); }
 html[data-layout="handheld"] .hm-stage { --hm-pad-top: 18px; --hm-pad-x: 28px; --hm-tile: 112px; min-height: max(360px, var(--hm-fold)); padding-bottom: 18px; }
 html[data-layout="handheld"] .hm-stage .button-row { margin-top: 4px; }
 html[data-layout="handheld"] .hm-rail { gap: 12px; margin-top: 6px; }
-html[data-layout="handheld"] .hm-stage + .section-title { margin-top: 34px; }
+html[data-layout="handheld"] .hm-stage + .home-gamepass > .section-title:first-child { margin-top: 34px; }
 html[data-layout="handheld"] .gd-hero { min-height: clamp(260px, calc(var(--hh-vw) * .26), 360px); }
 html[data-layout="handheld"] .gd-hero h1 { font-size: clamp(30px, calc(var(--hh-vw) * .03), 44px); }
 html[data-layout="handheld"] .store-layout.has-detail { grid-template-columns: minmax(0, 1fr) clamp(300px, calc(var(--hh-vw) * .27), 370px); }

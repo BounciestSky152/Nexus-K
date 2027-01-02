@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { PartyStatus, socialReadiness } from './PartyStatus';
 import { storePageState, storeRequested } from './store-pagination';
 import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
-import { recentlyInstalledGames } from './home-shelves';
 import { NotificationBell, useNotifications } from './Notifications';
 import { AccountOptions } from './AccountOptions';
 import { TouchKeyboard } from './TouchKeyboard';
@@ -32,7 +31,6 @@ import { KeyringSetup } from './KeyringSetup';
 import type { DownloadCancelOptions, DownloadTask, UnfinishedInstall } from '../shared/types';
 import { DownloadHero, etaSeconds, formatDuration, formatRate, queueBadge, queueLine } from './DownloadDetails';
 import { GameArt } from './GameArt';
-import { useFitColumns } from './fit-columns';
 export type { LibraryFilters } from './library-preferences';
 
 const emptySnapshot: AppSnapshot = {
@@ -482,13 +480,6 @@ export function Cover({ game, className = '', variant = 'cover' }: { game: Game;
   return <div className={`cover-placeholder ${className}`}><Gamepad2 /></div>;
 }
 
-function StatePill({ game }: { game: Game }) {
-  const label = game.installState === 'ready' ? 'Ready' : game.installState === 'incomplete' ? 'Incomplete' : 'Imported';
-  return <span className={`state-pill ${game.installState}`}>
-    {game.installState === 'ready' ? <Check /> : <CircleAlert />}{label}
-  </span>;
-}
-
 function SectionTitle({ title, action, onClick, children }: { title: string; action?: string; onClick?: () => void; children?: React.ReactNode }) {
   return <div className="section-title"><h2>{title}</h2>{action && onClick ? <button onClick={onClick}>{action}<ChevronRight /></button> : null}{children}</div>;
 }
@@ -529,18 +520,16 @@ function InstallFill({ task, children }: { task: DownloadTask; children: ReactNo
 export function HomePage({ data, go, action, openProduct, openGame }: {
   data: AppSnapshot; go: (page: Page) => void; action: (fn: () => Promise<unknown>, success?: string) => void; openProduct?: (product: CatalogProduct) => void; openGame?: (id: string) => void;
 }) {
-  const recentInstalled = recentlyInstalledGames(data.games, data.downloads);
   const gamePass = useRecentGamePassShelf();
   // Jump back in: the most recent games, led by one that's installing; choosing one puts it in the spotlight.
-  const spots = homeSpots(data.games, data.downloads);
+  // Like a console, the row never scrolls: its tiles shrink to fit up to 8 games (6 on a handheld) beside All games.
+  const handheld = useLayout() === 'handheld';
+  const spots = homeSpots(data.games, data.downloads, handheld ? 6 : 8);
   const [pick, setPick] = useState<string>();
   const spot = spots.find((item) => item.id === pick) ?? spots[0];
   const featured = spot?.game, task = spot?.task;
   const canPlay = Boolean(!task && featured && canStartGame(featured, data));
   const launchOptions = useGameLaunchOptions(featured, data);
-  const shelf = useRef<HTMLDivElement>(null);
-  // As many columns as fit, like the Game Pass row under it, so both rows' cards are the same size.
-  const columns = useFitColumns(shelf, 150, [recentInstalled.length > 0]);
   const open = (game: Game) => openGame ? openGame(game.id) : go('library');
   // Selecting a tile (mouse, keyboard or controller focus) puts its art on screen; selecting it again plays it,
   // shows its install, or opens it when it can't start yet.
@@ -572,7 +561,7 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
         {task ? <InstallFill key={`${spot.id}-bw`} task={task}><GameArt sources={art} title={artTitle} kind="wide" label={false} /></InstallFill> : null}
       </div>
       {spot ? <>
-        <div className="hm-rail" role="group" aria-label="Recent games">
+        <div className="hm-rail" role="group" aria-label="Recent games" style={{ '--hm-count': spots.length + 1 } as CSSProperties}>
           {spots.map((item) => <button key={item.id} className={`hm-rail-tile${item.id === spot.id ? ' selected' : ''}`} aria-pressed={item.id === spot.id}
             aria-label={item.task ? `${item.title}, installing` : item.title} title={item.title} data-gamepad-key={`home-jump:${item.id}`}
             onFocus={() => setPick(item.id)} onPointerDown={() => { pressedPicked.current = item.id === spot.id; }}
@@ -609,16 +598,6 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
         </div>
       </div>}
     </section>
-
-    <SectionTitle title="Recently installed" action="See all" onClick={() => go('library')} />
-    {recentInstalled.length > 0 ? <div className="poster-row hm-shelf" ref={shelf} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-      {recentInstalled.slice(0, columns).map((game) => <button className="hm-card" key={game.id} data-gamepad-key={`home-installed:${game.id}`} onClick={() => open(game)}>
-        <span className="hm-card-art"><GameArt sources={[game.coverUrl, game.coverDataUrl]} title={game.title} kind="poster" />{game.installState !== 'ready' ? <StatePill game={game} /> : null}</span>
-        <strong title={game.title}>{game.title}</strong>
-        <small>{game.publisher ?? (game.storeId ? 'Microsoft Store' : 'Local import')}</small>
-      </button>)}
-    </div> : data.games.length > 0 ? <div className="empty-strip"><Gamepad2 /><div><strong>No completed installations yet.</strong><span>Games appear here when an installation finishes.</span></div></div>
-      : <div className="empty-strip"><Gamepad2 /><div><strong>No games imported</strong><span>Your library is built only from real local manifests.</span></div><button className="secondary" onClick={() => go('library')}>Import folder</button></div>}
 
     <HomeGamePassSection {...gamePass} open={product => openProduct ? openProduct(product) : go('store')} />
 

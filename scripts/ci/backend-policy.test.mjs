@@ -14,12 +14,18 @@ test('backend is upstream Nexus backend 0.2.24 or newer at a pinned commit, plus
   const [major, minor, patch] = lock.version.split('.').map(Number);
   assert.ok(major > 0 || minor > 2 || (minor === 2 && patch >= 24), lock.version);
   assert.equal(lock.compatibility, 'linux-run-v25');
-  assert.deepEqual(lock.patches.map(p => p.file), ['xodus-party-joinability.patch', 'xodus-party-kick.patch', 'xodus-message-photos.patch', 'xodus-game-invites.patch']);
+  assert.deepEqual(lock.patches.map(p => p.file), ['xodus-party-joinability.patch', 'xodus-party-kick.patch', 'xodus-message-photos.patch', 'xodus-game-invites.patch', 'xodus-security-updates.patch']);
   // The fixes the old recipe carried as patches (credentials, tickets, downloads) are part of the pinned source.
   // Nexus K's own patches stay in the social commands and never touch sign-in, licensing or downloads.
-  for (const { file } of lock.patches) {
+  for (const { file } of lock.patches.filter(p => p.file !== 'xodus-security-updates.patch')) {
     const text = await fs.readFile(`assets/${file}`, 'utf8');
     for (const [, changed] of text.matchAll(/^diff --git a\/(\S+) /gm)) assert.match(changed, /^crates\/xodus-cli\/src\/commands\/native_social(?:_party|_session)?\.rs$/, `${file}: ${changed}`);
+  }
+  // The security patch only moves crates.io packages in Cargo.lock to fixed releases: no code, no new sources.
+  const security = await fs.readFile('assets/xodus-security-updates.patch', 'utf8');
+  assert.deepEqual([...security.matchAll(/^diff --git a\/(\S+) /gm)].map(match => match[1]), ['Cargo.lock']);
+  for (const line of security.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++'))) {
+    assert.match(line, /^\+(?:\[\[package\]\]|name = "[\w-]+"|version = "[\w.+-]+"|source = "registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index"|checksum = "[a-f0-9]{64}"|dependencies = \[| "[\w-]+(?: [\w.+-]+)?(?: \(registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index\))?",|\]|)$/, line);
   }
 });
 

@@ -34,17 +34,19 @@ describe('Home while a game installs', () => {
     expect(stage).toContain(`aria-valuenow="${Math.floor(running.progress!)}"`);
     expect(stage).toContain(`>${Math.floor(running.progress!)}%</span>`);
     // The wide art fills the stage, with a black-and-white copy over the part still to come; no floating box or blurred backdrop.
-    const art = stage.slice(stage.indexOf('<div class="hm-stage-art"'), stage.indexOf('<div class="hm-stage-copy"'));
+    const art = stage.slice(stage.indexOf('<div class="hm-stage-art"'), stage.indexOf('<div class="hm-rail"'));
     expect(art).toContain('src="https://example.test/wide.jpg"');
     expect(art).toContain(`class="hm-bw" style="--done:${running.progress}%"`);
     expect(stage).not.toContain('hm-stage-box');
     expect(stage).not.toContain('box-art');
-    expect(stage).toContain('See install');
+    // No spotlight blurb or buttons: the first screen is the art, the row of games and a caption.
+    expect(stage).not.toContain('hm-play');
+    expect(stage).toContain('class="hm-rail"');
 
     running.status = 'paused';
     const paused = renderToStaticMarkup(<HomePage data={data} go={() => {}} action={() => {}} />);
     expect(paused).not.toContain('hm-bw');
     expect(paused).not.toContain('Installing now');
-    expect(paused).toContain('Jump back in');
+    expect(paused).toContain(`<h1 class="hm-title">${data.games[0].title}</h1>`);
   });
 });

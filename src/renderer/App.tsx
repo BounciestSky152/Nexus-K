@@ -206,10 +206,14 @@ export function AppBackground({ gameRunning = false }: { gameRunning?: boolean }
 
 const overlayShortcutOptions: [string, string][] = [['Shift+Tab', 'Shift+Tab'], ['Shift+F1', 'Shift+F1'], ['Control+Shift+O', 'Ctrl+Shift+O'], ['Super+Escape', 'Super+Esc'], ['F12', 'F12'], ['', 'Off']];
 
-export function AppearanceSettings() {
+const interfaceSizes: [string, string][] = [['85', 'Smaller'], ['100', 'Default'], ['115', 'Large'], ['130', 'Larger'], ['150', 'Largest']];
+
+export function AppearanceSettings({ settings }: { settings?: Settings } = {}) {
   const [theme, save] = useTheme();
   const background = useBackground();
   const layout = useLayoutPreference();
+  const [scale, setScale] = useState(settings?.interfaceScale ?? 100);
+  useEffect(() => setScale(settings?.interfaceScale ?? 100), [settings?.interfaceScale]);
   const [videoError, setVideoError] = useState('');
   const [importing, setImporting] = useState(false);
   const setBackground = (patch: Partial<BackgroundPreference>) => saveBackground({ ...background, ...patch });
@@ -246,6 +250,10 @@ export function AppearanceSettings() {
     <h3 className="settings-subheading">Layout</h3>
     <FilterPills label="Layout" value={layout} options={layouts} change={saveLayout} />
     <p className="fine-print">Handheld is built for controllers and touch screens: page tabs along the top that LB and RB switch, a button guide along the bottom, everything sized for a small screen, and an on-screen keyboard for text fields. Auto uses it on a Steam Deck, ROG Ally, Legion Go or other handheld, and in Steam's Gaming Mode. Mouse and keyboard still work.</p>
+    <h3 className="settings-subheading">Interface size</h3>
+    <FilterPills label="Interface size" value={String(scale)} options={interfaceSizes}
+      change={value => { const interfaceScale = Number(value); setScale(interfaceScale); void window.launcher.updateSettings({ interfaceScale }).catch(() => setScale(settings?.interfaceScale ?? 100)); }} />
+    <p className="fine-print">Nexus K already grows with the window on large and high-resolution screens. This makes everything larger or smaller on top of that.</p>
     <h3 className="settings-subheading">Accent color</h3>
     <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
       <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
@@ -519,33 +527,32 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
   const featured = spot?.game, task = spot?.task;
   const canPlay = Boolean(!task && featured && canStartGame(featured, data));
   const launchOptions = useGameLaunchOptions(featured, data);
-  const primary = useRef<HTMLButtonElement>(null);
   const shelf = useRef<HTMLDivElement>(null);
   // As many columns as fit, like the Game Pass row under it, so both rows' cards are the same size.
   const columns = useFitColumns(shelf, 150, [recentInstalled.length > 0]);
-  // Focus (mouse, keyboard or controller) picks a game; clicking the picked game moves on to its main button.
-  const choose = (item: HomeSpot, toPlay = false) => {
-    setPick(item.id);
-    if (toPlay) requestAnimationFrame(() => primary.current?.focus());
-  };
   const open = (game: Game) => openGame ? openGame(game.id) : go('library');
-  // Wide Store art first; a small package logo is never stretched across the stage. Box art alone is
-  // blurred into a backdrop and shown sharp beside the title instead. A game that's installing always
-  // shows its own art across the stage, black and white until the install reaches it.
+  // Selecting a tile (mouse, keyboard or controller focus) puts its art on screen; selecting it again plays it,
+  // shows its install, or opens it when it can't start yet.
+  const activate = (item: HomeSpot) => {
+    if (item.task) go('downloads');
+    else if (item.game && canStartGame(item.game, data)) action(() => window.launcher.launchGame(item.game!.id));
+    else if (item.game) open(item.game);
+  };
+  const pressedPicked = useRef<boolean | null>(null);
+  // Wide Store art first; a small package logo is never stretched across the screen. A game that's installing
+  // shows its own art, black and white until the install reaches it.
   const art = task ? [featured?.heroUrl, task.heroUrl, featured?.coverUrl, task.coverUrl] : featured ? [featured.heroUrl, featured.coverUrl] : [];
   const artTitle = spot?.title ?? 'Nexus K';
-  const box = !task && featured && !featured.heroUrl ? featured.coverUrl : undefined;
   const percent = task && task.progress !== null ? Math.floor(installDone(task)) : undefined;
   const state = featured?.installState === 'ready' ? 'Ready' : featured?.installState === 'incomplete' ? 'Incomplete' : 'Imported';
   const eta = task ? etaSeconds(task) : undefined;
   const rate = task ? task.bytesPerSecond ? formatRate(task.bytesPerSecond) : task.transferRate : undefined;
-  const overline = task ? task.kind === 'update' ? 'Updating now' : task.kind === 'content' ? 'Installing add-ons' : 'Installing now'
-    : featured ? featured.installState === 'ready' ? 'Jump back in' : 'Almost ready' : 'Welcome to Nexus K';
-  const note = task ? task.phase : featured ? featured.installMessage ?? (canPlay ? undefined : 'Finish setting up Nexus K to play it.')
-    : 'Import an existing Xodus installation, or install a game you own from the Store.';
+  const hint = task ? task.kind === 'update' ? 'Updating now' : task.kind === 'content' ? 'Installing add-ons' : 'Installing now'
+    : canPlay ? 'Select again to play' : featured?.installMessage ?? 'Finish setting up Nexus K to play it.';
 
+  // Home's first screen is only your games: the chosen one's art fills the window behind one big row of tiles.
   return <main className="page home-page">
-    <section className={`hm-stage${box ? ' box-art' : ''}${spot ? '' : ' welcome'}`} aria-label={spot ? `Featured: ${spot.title}` : 'Welcome'}>
+    <section className={`hm-stage cinematic${spot ? '' : ' welcome'}`} aria-label={spot ? `Your games: ${spot.title}` : 'Welcome'}>
       <div className="hm-stage-glow" aria-hidden="true" style={task ? { '--hm-glow-gray': 1 - installDone(task) / 100 } as CSSProperties : undefined}>
         <GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} />
       </div>
@@ -553,43 +560,43 @@ export function HomePage({ data, go, action, openProduct, openGame }: {
         <GameArt key={spot?.id} sources={art} title={artTitle} kind="wide" label={false} />
         {task ? <InstallFill key={`${spot.id}-bw`} task={task}><GameArt sources={art} title={artTitle} kind="wide" label={false} /></InstallFill> : null}
       </div>
-      <div className="hm-stage-copy">
-        <div className="hm-spot" key={spot?.id}>
-          <span className="overline">{overline}</span>
-          <h1 className="hm-title">{spot?.title ?? 'Your PC games, brought together.'}</h1>
+      {spot ? <>
+        <div className="hm-rail" role="group" aria-label="Recent games">
+          {spots.map((item) => <button key={item.id} className={`hm-rail-tile${item.id === spot.id ? ' selected' : ''}`} aria-pressed={item.id === spot.id}
+            aria-label={item.task ? `${item.title}, installing` : item.title} title={item.title} data-gamepad-key={`home-jump:${item.id}`}
+            onFocus={() => setPick(item.id)} onPointerDown={() => { pressedPicked.current = item.id === spot.id; }}
+            onClick={() => { const picked = pressedPicked.current ?? true; pressedPicked.current = null; if (picked) activate(item); else setPick(item.id); }}>
+            <GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task?.coverUrl]} title={item.title} kind="poster" />
+            {item.task ? <InstallFill task={item.task}><GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task.coverUrl]} title={item.title} kind="poster" /></InstallFill> : null}
+          </button>)}
+          <button className="hm-rail-more" data-gamepad-key="home-jump:library" onClick={() => go('library')}><LayoutGrid /><span>All games</span></button>
+        </div>
+        <div className="hm-caption" key={spot.id}>
+          <h1 className="hm-title">{spot.title}</h1>
           {task ? <div className="hm-meta">
             <span className="hm-state installing" role="progressbar" aria-label={`${spot.title}: install progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
               {percent === undefined ? 'Starting' : `${percent}%`}
             </span>
             {rate ? <span>{rate}</span> : null}
             {eta !== undefined ? <span>{formatDuration(eta)} left</span> : null}
+            <span>{hint}</span>
           </div> : featured ? <div className="hm-meta">
             <span className={`hm-state ${featured.installState}`}>{featured.installState === 'ready' ? <Check /> : <CircleAlert />}{state}</span>
             <span>{featured.publisher ?? (featured.storeId ? 'Microsoft Store' : 'Local import')}</span>
             {launchOptions?.cloudSaves ? <span><Cloud />Cloud saves</span> : null}
+            <span className="hm-hint">{hint}</span>
           </div> : null}
-          {note ? <p className="hm-note">{note}</p> : null}
-          <div className="button-row">
-            {task
-              ? <button ref={primary} className="primary hm-play" onClick={() => go('downloads')}><ArrowDownToLine />See install</button>
-              : featured && canPlay
-                ? <button ref={primary} className="primary hm-play" onClick={() => action(() => window.launcher.launchGame(featured.id))}><Play fill="currentColor" />Play</button>
-                : <button ref={primary} className="primary hm-play" onClick={() => go(featured ? 'settings' : 'library')}><ChevronRight />{featured ? 'Finish setup' : 'Import a game'}</button>}
-            {featured
-              ? <button className="secondary hm-glass" onClick={() => open(featured)}><Info />Game details</button>
-              : task ? null : <button className="secondary hm-glass" onClick={() => go('store')}><Store />Browse the Store</button>}
-          </div>
+          {featured ? <button className="hm-details" onClick={() => open(featured)}><Info />Details</button> : null}
         </div>
-      </div>
-      {box && spot ? <div className="hm-stage-box" key={spot.id} aria-hidden="true"><GameArt sources={[box]} title={spot.title} kind="poster" /></div> : null}
-      {spots.length > 0 ? <div className="hm-rail" role="group" aria-label="Recent games">
-        {spots.map((item) => <button key={item.id} className={`hm-rail-tile${item.id === spot?.id ? ' selected' : ''}`} aria-pressed={item.id === spot?.id}
-          aria-label={item.task ? `${item.title}, installing` : item.title} title={item.title} data-gamepad-key={`home-jump:${item.id}`} onFocus={() => choose(item)} onClick={() => choose(item, true)}>
-          <GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task?.coverUrl]} title={item.title} kind="poster" />
-          {item.task ? <InstallFill task={item.task}><GameArt sources={item.game ? [item.game.coverUrl, item.game.coverDataUrl] : [item.task.coverUrl]} title={item.title} kind="poster" /></InstallFill> : null}
-        </button>)}
-        <button className="hm-rail-more" data-gamepad-key="home-jump:library" onClick={() => go('library')}><LayoutGrid /><span>All games</span></button>
-      </div> : null}
+      </> : <div className="hm-welcome">
+        <span className="overline">Welcome to Nexus K</span>
+        <h1 className="hm-title">Your PC games, brought together.</h1>
+        <p className="hm-note">Import an existing Xodus installation, or install a game you own from the Store.</p>
+        <div className="button-row">
+          <button className="primary hm-play" onClick={() => go('library')}><ChevronRight />Import a game</button>
+          <button className="secondary hm-glass" onClick={() => go('store')}><Store />Browse the Store</button>
+        </div>
+      </div>}
     </section>
 
     <SectionTitle title="Recently installed" action="See all" onClick={() => go('library')} />
@@ -1731,7 +1738,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
         </section>
       </SettingsPane>
       <SettingsPane id="appearance" active={section}>
-        <AppearanceSettings />
+        <AppearanceSettings settings={data.settings} />
       </SettingsPane>
       <SettingsPane id="overlay" active={section}>
         <OverlaySettings settings={data.settings} saveSettings={patch => invoke('overlay-shortcut', () => window.launcher.updateSettings(patch), 'Overlay shortcut saved.')} />

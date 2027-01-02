@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolutionZoom } from './window-zoom.js';
+import { interfaceScales, resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { AppSnapshot, AuthStatus, DownloadCancelOptions, DownloadTask, Game, UnfinishedInstall, UwpPackageRef, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
@@ -232,6 +232,8 @@ const homeGamePassShelf = new HomeGamePassShelf(recentPcGamePass, catalog);
 const gameActivities = new GameActivities();
 const gameAchievements = new GameAchievementsReader();
 const accountLibrary = new AccountLibrary((ids, market) => catalog.licensedProducts(ids, market));
+/** Re-applies the main window's zoom (set once the window exists). */
+let applyZoom: () => void = () => undefined;
 const demoMode = process.env.XODUS_DEMO === '1';
 const keyringSupport = new KeyringSupport();
 const demoArtwork = new Map<string, DemoArtwork>();
@@ -2102,6 +2104,7 @@ function registerIpc(): void {
     if (typeof patch.runtimeRoot === 'string') allowed.runtimeRoot = path.resolve(patch.runtimeRoot);
     if (typeof patch.verboseLogs === 'boolean') allowed.verboseLogs = patch.verboseLogs;
     if (typeof patch.friendOnlineAlerts === 'boolean') allowed.friendOnlineAlerts = patch.friendOnlineAlerts;
+    if ((interfaceScales as readonly number[]).includes(patch.interfaceScale as number)) allowed.interfaceScale = patch.interfaceScale;
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
     if (patch.signInLocale === '' || validSignInLocale(patch.signInLocale)) allowed.signInLocale = patch.signInLocale || undefined;
@@ -2113,6 +2116,7 @@ function registerIpc(): void {
       allowed.credentialStore = patch.credentialStore;
     }
     const settings = await store.setSettings(allowed);
+    if (allowed.interfaceScale !== undefined) applyZoom();
     if (storeChange) {
       selectCredentialStore(settings.credentialStore);
       if (credentialStore() === 'keyring' && !demoMode) await startKeyringRelay();
@@ -2302,7 +2306,8 @@ async function createWindow(): Promise<void> {
   if (!hiddenCapture) mainWindow.once('ready-to-show', () => mainWindow?.show());
   if (!hiddenCapture) {
     const window = mainWindow;
-    const zoom = () => { const { width, height } = window.getContentBounds(); window.webContents.setZoomFactor(resolutionZoom(width, height)); };
+    const zoom = () => { if (window.isDestroyed()) return; const { width, height } = window.getContentBounds(); window.webContents.setZoomFactor(resolutionZoom(width, height, store.settings.interfaceScale)); };
+    applyZoom = zoom;
     window.on('resize', zoom); window.on('maximize', zoom); window.on('unmaximize', zoom);
     window.on('enter-full-screen', zoom); window.on('leave-full-screen', zoom);
     window.webContents.on('did-finish-load', zoom);

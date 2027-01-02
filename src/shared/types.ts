@@ -263,6 +263,8 @@ export interface Settings {
   verboseLogs: boolean;
   /** Pop up when a friend comes online. On unless turned off. */
   friendOnlineAlerts?: boolean;
+  /** Settings > Appearance > Interface size, in percent on top of the automatic scaling; unset is 100. */
+  interfaceScale?: number;
   /** Party microphone and speaker by name; unset means the system default. */
   partyInputDevice?: string;
   partyOutputDevice?: string;

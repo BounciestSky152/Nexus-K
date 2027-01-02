@@ -35,7 +35,8 @@ export async function openShortcutSettings(desktop: OverlayDesktop): Promise<voi
 }
 
 // Shortcuts offered in Settings. Each one is grabbed system-wide only while a
-// game is running, so it never steals the key from other apps otherwise.
+// game is running, so it never steals the key from other apps otherwise, unless
+// Settings asks to keep it for games started elsewhere (GOG Galaxy, Steam...).
 export const overlayShortcuts = ['Shift+Tab', 'Shift+F1', 'Control+Shift+O', 'Super+Escape', 'F12'] as const;
 export const defaultOverlayShortcut = 'Shift+Tab';
 
@@ -61,6 +62,8 @@ export class NexusOverlay {
   private registered?: string;
   private shortcut = defaultOverlayShortcut;
   private active = false;
+  /** Settings > Kilohertz overlay: keep the shortcut while Nexus K is open, for games it didn't start. */
+  private always = false;
   /** Keeps the shortcut registered briefly after "Ask the system again", even without a game. */
   private pinnedUntil = 0;
   private pinTimer?: ReturnType<typeof setTimeout>;
@@ -73,6 +76,12 @@ export class NexusOverlay {
 
   setShortcut(value: unknown): void {
     this.shortcut = overlayShortcut(value);
+    this.sync();
+  }
+
+  /** Keeps the shortcut grabbed whenever Nexus K is open, not only while one of its games runs. */
+  setAlways(value: boolean): void {
+    this.always = value === true;
     this.sync();
   }
 
@@ -159,7 +168,7 @@ export class NexusOverlay {
   }
 
   private sync(): void {
-    const wanted = (this.active || Date.now() < this.pinnedUntil) && this.shortcut ? this.shortcut : undefined;
+    const wanted = (this.active || this.always || Date.now() < this.pinnedUntil) && this.shortcut ? this.shortcut : undefined;
     if (wanted === this.registered) return;
     this.release();
     if (!wanted) return;

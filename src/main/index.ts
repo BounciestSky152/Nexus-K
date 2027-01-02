@@ -2110,6 +2110,7 @@ function registerIpc(): void {
     if (typeof patch.runtimeRoot === 'string') allowed.runtimeRoot = path.resolve(patch.runtimeRoot);
     if (typeof patch.verboseLogs === 'boolean') allowed.verboseLogs = patch.verboseLogs;
     if (typeof patch.friendOnlineAlerts === 'boolean') allowed.friendOnlineAlerts = patch.friendOnlineAlerts;
+    if (typeof patch.overlayAlways === 'boolean') allowed.overlayAlways = patch.overlayAlways;
     if ((interfaceScales as readonly number[]).includes(patch.interfaceScale as number)) allowed.interfaceScale = patch.interfaceScale;
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
@@ -2135,6 +2136,7 @@ function registerIpc(): void {
     // The sign-in language is read at the next sign-in; nothing needs refreshing now.
     if (Object.keys(patch).length === 1 && Object.hasOwn(patch, 'signInLocale')) { emitSnapshot(); return settings; }
     if (allowed.overlayShortcut !== undefined) overlay?.setShortcut(settings.overlayShortcut);
+    if (allowed.overlayAlways !== undefined) overlay?.setAlways(settings.overlayAlways === true);
     if (patch.downloadLimitMiB !== undefined) {
       try { await downloadLimitControls.apply(settings.downloadLimitMiB ?? 0); }
       catch { emitSnapshot(); throw Error('The speed limit was saved, but could not be sent to the active download. Retry the installation to apply it.'); }
@@ -2431,6 +2433,7 @@ app.whenReady().then(async () => {
     toasts.dismiss(id);
   });
   overlay.setShortcut(store.settings.overlayShortcut);
+  overlay.setAlways(store.settings.overlayAlways === true);
   ipcMain.handle('overlay-hide', () => overlay?.hide());
   ipcMain.handle('window-glass', async (_event, enabled: unknown) => {
     if (typeof enabled !== 'boolean') throw Error('Invalid window glass setting.');

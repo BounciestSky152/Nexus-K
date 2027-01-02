@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { externalLauncherEnvironment, handheldDevice, launcherSteamImeActive, nativeDialogsAvailable } from './launcher-environment.js';
+import { externalLauncherEnvironment, handheldDevice, launcherSteamImeActive, nativeDialogsAvailable, steamDeck } from './launcher-environment.js';
 import { configureLauncherFonts } from './launcher-fonts.js';
 import { spawnTracked } from './process.js';
 import { prepareGameWrapper } from './game-wrapper.js';
@@ -122,5 +122,19 @@ describe('handheldDevice', () => {
     expect(handheldDevice({ XDG_CURRENT_DESKTOP: 'KDE' }, 'linux', dmi({ sys_vendor: 'Micro-Star International Co., Ltd.', product_name: 'MS-7C91' }))).toBe(false);
     expect(handheldDevice({}, 'linux', dmi({}))).toBe(false);
     expect(handheldDevice({ SteamDeck: '1' }, 'win32', dmi({ sys_vendor: 'Valve', product_name: 'Jupiter' }))).toBe(false);
+  });
+});
+
+describe('steamDeck', () => {
+  const dmi = (fields: Record<string, string>) => (file: string) => { const value = fields[path.basename(file)]; if (value === undefined) throw new Error('ENOENT'); return `${value}\n`; };
+  it('knows the Steam Deck LCD and OLED, and the Steam Deck flag', () => {
+    expect(steamDeck({}, 'linux', dmi({ sys_vendor: 'Valve', product_name: 'Jupiter' }))).toBe(true);
+    expect(steamDeck({}, 'linux', dmi({ sys_vendor: 'Valve', product_name: 'Galileo' }))).toBe(true);
+    expect(steamDeck({ SteamDeck: '1' }, 'linux', dmi({}))).toBe(true);
+  });
+  it('leaves other handhelds, Gaming Mode on a PC and other systems out', () => {
+    expect(steamDeck({}, 'linux', dmi({ sys_vendor: 'ASUSTeK COMPUTER INC.', product_name: 'ROG Ally RC71L_RC71L' }))).toBe(false);
+    expect(steamDeck({ XDG_CURRENT_DESKTOP: 'gamescope' }, 'linux', dmi({ sys_vendor: 'Dell Inc.', product_name: 'XPS 13 9310' }))).toBe(false);
+    expect(steamDeck({ SteamDeck: '1' }, 'win32', dmi({ sys_vendor: 'Valve', product_name: 'Jupiter' }))).toBe(false);
   });
 });

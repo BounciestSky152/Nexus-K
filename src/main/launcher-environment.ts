@@ -26,9 +26,18 @@ export function handheldDevice(environment: NodeJS.ProcessEnv = process.env, pla
   read: (file: string) => string = file => readFileSync(file, 'utf8')): boolean {
   if (platform !== 'linux') return false;
   if (environment.SteamDeck === '1' || !nativeDialogsAvailable(environment)) return true;
-  const identity = dmiFields.map(field => { try { return read(`/sys/devices/virtual/dmi/id/${field}`).trim(); } catch { return ''; } }).join(' ');
-  return handheldModels.some(model => model.test(identity));
+  return handheldModels.some(model => model.test(firmwareIdentity(read)));
 }
+
+/** A Steam Deck (LCD or OLED): its button hints show the Deck's own buttons. */
+export function steamDeck(environment: NodeJS.ProcessEnv = process.env, platform = process.platform,
+  read: (file: string) => string = file => readFileSync(file, 'utf8')): boolean {
+  if (platform !== 'linux') return false;
+  return environment.SteamDeck === '1' || handheldModels[0].test(firmwareIdentity(read));
+}
+
+const firmwareIdentity = (read: (file: string) => string) =>
+  dmiFields.map(field => { try { return read(`/sys/devices/virtual/dmi/id/${field}`).trim(); } catch { return ''; } }).join(' ');
 
 export function externalLauncherEnvironment(source: NodeJS.ProcessEnv = process.env, platform = process.platform): NodeJS.ProcessEnv {
   const environment = externalFontEnvironment(source);

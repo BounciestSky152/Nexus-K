@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { navigationTarget, PadInput, padDirection, revealDelta } from './gamepad-navigation';
+import { keyAction, navigationTarget, PadInput, padDirection, revealDelta } from './gamepad-navigation';
 
 function pad(buttons: number[] = [], axes = [0, 0, 0, 0]) {
   return { buttons: Array.from({ length: 17 }, (_, index) => ({ pressed: buttons.includes(index), touched: false, value: buttons.includes(index) ? 1 : 0 })), axes };
@@ -122,5 +122,28 @@ describe('direction and geometry', () => {
     for (const [index, direction] of [[0, 'up'], [0, 'left'], [columns - 1, 'right'], [columns * 2 - 1, 'down']] as const) {
       expect(navigationTarget(cards[index].rect, cards.filter(card => card.value !== index), direction)).toBeUndefined();
     }
+  });
+});
+
+describe('keyboard in Handheld mode', () => {
+  const key = (value: string, target: object | null = { tagName: 'BUTTON' }, extra: Partial<KeyboardEvent> = {}) =>
+    keyAction({ key: value, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, isComposing: false, target, ...extra });
+  it('reads keys like the controller\'s buttons', () => {
+    expect(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Backspace', 'q', 'E', 'o', 'f', '/'].map(value => key(value)))
+      .toEqual(['up', 'down', 'left', 'right', 'accept', 'back', 'previous-page', 'next-page', 'options', 'search', 'search']);
+    expect(key('Escape')).toBeUndefined(); // Esc is Back only once the page has had its say.
+    expect(key('Tab')).toBeUndefined();
+  });
+  it('leaves typing, shortcuts and sliders alone', () => {
+    expect(key('q', { tagName: 'INPUT', type: 'text' })).toBeUndefined();
+    expect(key('ArrowLeft', { tagName: 'INPUT', type: 'search' })).toBeUndefined();
+    expect(key('Enter', { tagName: 'TEXTAREA' })).toBeUndefined();
+    expect(key('Backspace', { tagName: 'DIV', isContentEditable: true })).toBeUndefined();
+    expect(key('q', { tagName: 'BUTTON' }, { ctrlKey: true })).toBeUndefined();
+    expect(key('Q', { tagName: 'BUTTON' }, { shiftKey: true })).toBeUndefined();
+    expect(key('ArrowLeft', { tagName: 'INPUT', type: 'range' })).toBeUndefined();
+    expect(key('ArrowDown', { tagName: 'INPUT', type: 'range' })).toBe('down');
+    expect(key('ArrowDown', { tagName: 'INPUT', type: 'radio' })).toBe('down');
+    expect(key('Enter', { tagName: 'SELECT' })).toBe('accept');
   });
 });

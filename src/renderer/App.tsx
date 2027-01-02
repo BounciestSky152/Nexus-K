@@ -5,7 +5,7 @@ import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
 import { NotificationBell, useNotifications } from './Notifications';
 import { AccountOptions } from './AccountOptions';
 import { SettingGroup, SettingHero, SettingRow, Switch } from './SettingsLayout';
-import { Bell, Boxes, FileText, Gauge, Globe, Keyboard, SunMoon, Wine, ZoomIn } from 'lucide-react';
+import { Bell, Bug, Compass, Boxes, FileText, Gauge, Globe, Keyboard, SunMoon, Wine, ZoomIn } from 'lucide-react';
 import { TouchKeyboard } from './TouchKeyboard';
 import { layouts, padCommand, saveLayout, useBattery, useLayout, useLayoutPreference, viewportZoom } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
@@ -25,6 +25,9 @@ import { InstallQueueShortcut, previewTasks } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { onRemotePlayEnded, releaseRemotePlay, RemotePlayPage, useRemotePlayStreaming } from './RemotePlay';
 import { PadGlyph } from './PadGlyph';
+import { HandheldTour, startTour, useTourRequests } from './HandheldTour';
+import { useDebugCode } from './debug-code';
+import { onSteamDeck, usePadFamily } from './gamepads';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
 import { GameRemovalContents } from './GameRemovalContents';
 import { GameDetails } from './GameDetails';
@@ -125,7 +128,7 @@ function useClock(): string {
 
 /** Handheld mode's button guide. B and Y can also be tapped; the time and battery sit on the right. */
 export function HandheldGuide({ page }: { page: Page }) {
-  const time = useClock(), battery = useBattery(), streaming = useRemotePlayStreaming();
+  const time = useClock(), battery = useBattery(), streaming = useRemotePlayStreaming(), keys = usePadFamily() === 'keyboard';
   const search = page === 'library' || page === 'store';
   return <footer className="handheld-guide" aria-label="Controller buttons">
     <span className="guide-hint"><PadGlyph button="a" />Select</span>
@@ -133,7 +136,7 @@ export function HandheldGuide({ page }: { page: Page }) {
     {page === 'library' ? <span className="guide-hint"><PadGlyph button="x" />Options</span> : null}
     {search ? <button type="button" className="guide-hint" data-gamepad-skip onClick={() => padCommand('search')}><PadGlyph button="y" />Search</button> : null}
     <span className="guide-hint"><PadGlyph button="lb" /><PadGlyph button="rb" />Switch tabs</span>
-    {page === 'remote-play' && streaming ? <span className="guide-hint"><PadGlyph button="view" /><PadGlyph button="menu" />Back to Nexus K</span> : null}
+    {page === 'remote-play' && streaming && !keys ? <span className="guide-hint"><PadGlyph button="view" /><PadGlyph button="menu" />Back to Nexus K</span> : null}
     <span className="guide-status">
       {battery ? <span className="guide-battery" aria-label={`Battery ${Math.round(battery.level * 100)}%${battery.charging ? ', charging' : ''}`}>{battery.charging ? <BatteryCharging /> : battery.level <= 0.2 ? <BatteryLow /> : <Battery />}{Math.round(battery.level * 100)}%</span> : null}
       <time>{time}</time>
@@ -1653,7 +1656,7 @@ function ToggleStatus({ ok, label }: { ok: boolean; label: string }) {
   return <span className={`dependency ${ok ? 'ok' : ''}`}>{ok ? <Check /> : <X />}{label}</span>;
 }
 
-export type SettingsSection = 'general' | 'account' | 'appearance' | 'overlay' | 'downloads' | 'runtime' | 'backend' | 'advanced';
+export type SettingsSection = 'general' | 'account' | 'appearance' | 'overlay' | 'downloads' | 'runtime' | 'backend' | 'advanced' | 'debug';
 const settingsSections: { id: SettingsSection; label: string; description: string; icon: ReactNode }[] = [
   { id: 'general', label: 'General', description: 'Nexus K version, updates and Steam shortcut.', icon: <Rocket /> },
   { id: 'account', label: 'Account', description: 'Your Microsoft account and where its sign-in is stored.', icon: <CircleUserRound /> },
@@ -1663,7 +1666,12 @@ const settingsSections: { id: SettingsSection; label: string; description: strin
   { id: 'runtime', label: 'Runtime', description: 'The Wine runtime your games run with.', icon: <Gamepad2 /> },
   { id: 'backend', label: 'Backend', description: 'The Xodus backend that signs in, downloads and launches games.', icon: <Terminal /> },
   { id: 'advanced', label: 'Advanced', description: 'Logging and technical details for troubleshooting.', icon: <Settings2 /> },
+  { id: 'debug', label: 'Debug', description: 'Tools for testing Nexus K. Hidden again when Nexus K restarts.', icon: <Bug /> },
 ];
+/** Settings' debug menu, opened with Up, Down, Up, Left, Right, Left; it stays until Nexus K restarts. */
+let debugUnlocked = false;
+function openDebugMenu() { debugUnlocked = true; showSettingsSection('debug'); }
+const padNames: Record<ReturnType<typeof usePadFamily>, string> = { xbox: 'Xbox controller', dualshock: 'DualShock 4', dualsense: 'DualSense', deck: 'Steam Deck controls', keyboard: 'Keyboard' };
 /** The Settings section shown next; kept while the launcher runs. */
 let settingsSection: SettingsSection = 'general';
 const settingsSectionEvent = 'nexus-settings-section';
@@ -1712,12 +1720,15 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
   const caps = data.backend.capabilities;
   const runtimeInfo = runtimeDisplay(data.runtime);
   const [section, setSection] = useState<SettingsSection>(settingsSection);
+  const [debug, setDebug] = useState(debugUnlocked);
   useEffect(() => {
-    const listener = (event: Event) => setSection((event as CustomEvent<SettingsSection>).detail);
+    const listener = (event: Event) => { const next = (event as CustomEvent<SettingsSection>).detail; if (next === 'debug') setDebug(debugUnlocked); setSection(next); };
     window.addEventListener(settingsSectionEvent, listener);
     return () => window.removeEventListener(settingsSectionEvent, listener);
   }, []);
   const choose = (next: SettingsSection) => { settingsSection = next; setSection(next); };
+  const layout = useLayout(), layoutPreference = useLayoutPreference(), pad = usePadFamily();
+  const restartTour = () => { if (layout !== 'handheld') saveLayout('handheld'); startTour(); };
   // A dot on a section that needs attention: ['update' | 'warn', what it is].
   const alerts: Partial<Record<SettingsSection, [string, string]>> = {
     ...(data.launcherUpdate?.restartRequired ? { general: ['update', 'Restart to finish the update'] } : data.launcherUpdate?.latestVersion ? { general: ['update', 'Update available'] } : {}),
@@ -1748,7 +1759,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
     <div className="settings-layout">
       <nav className="settings-nav" aria-label="Settings sections">
         <h1 className="settings-title">Settings</h1>
-        {settingsSections.map(item => { const alert = alerts[item.id]; return <button key={item.id} aria-current={section === item.id ? 'page' : undefined} aria-controls={`settings-pane-${item.id}`} onClick={() => choose(item.id)}>
+        {settingsSections.filter(item => item.id !== 'debug' || debug).map(item => { const alert = alerts[item.id]; return <button key={item.id} aria-current={section === item.id ? 'page' : undefined} aria-controls={`settings-pane-${item.id}`} onClick={() => choose(item.id)}>
           {item.icon}<span>{item.label}</span>{alert ? <i className={`settings-nav-dot ${alert[0]}`} title={alert[1]} aria-label={alert[1]} /> : null}</button>; })}
       </nav>
       <div className="settings-panes">
@@ -1887,6 +1898,21 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
           <div className="set-row stack"><div className="dependency-grid"><ToggleStatus ok={data.backend.prerequisites.git} label="Git" /><ToggleStatus ok={data.backend.prerequisites.cargo} label="Cargo" /><ToggleStatus ok={data.backend.prerequisites.rustc} label="Rust 1.100" /><ToggleStatus ok={data.backend.prerequisites.protoc} label="protoc" /></div></div>
         </SettingGroup>
       </SettingsPane>
+      {debug ? <SettingsPane id="debug" active={section}>
+        <SettingGroup title="Handheld tour">
+          <SettingRow icon={<Compass />} title="Restart tour" detail={layout === 'handheld' ? 'Walks through Handheld mode again from the first step.' : 'Switches to Handheld mode and walks through it from the first step.'}>
+            <button className="secondary" onClick={restartTour}><RotateCcw />Restart tour</button>
+          </SettingRow>
+        </SettingGroup>
+        <SettingGroup title="This device">
+          <div className="set-row stack"><div className="meta-grid">
+            <div><span>LAYOUT</span><strong>{layout === 'handheld' ? 'Handheld' : 'Desktop'}{layoutPreference === 'auto' ? ' (Auto)' : ''}</strong></div>
+            <div><span>DEVICE</span><strong>{onSteamDeck() ? 'Steam Deck' : window.launcher.isHandheldDevice() ? 'Handheld or Gaming Mode' : 'Computer'}</strong></div>
+            <div><span>LAST USED</span><strong>{padNames[pad]}</strong></div>
+            <div><span>TOUR</span><strong>{data.settings.handheldTour === 'done' ? 'Seen' : data.settings.handheldTour === 'pending' ? 'Waiting for Handheld mode' : 'Not offered (updated from an earlier version)'}</strong></div>
+          </div></div>
+        </SettingGroup>
+      </SettingsPane> : null}
       {changed.length ? <div className="set-savebar" role="region" aria-label="Unsaved changes">
         <div><strong>Unsaved changes</strong><span>{limitUnsupported ? 'This backend can\u2019t limit download speed. Set the limit to 0 or update the backend first.' : changed.map(key => formLabels[key]).join(', ')}</span></div>
         <button className="secondary" disabled={busy === 'save'} onClick={() => setForm(data.settings)}>Discard</button>
@@ -1928,7 +1954,8 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
   async function finish() {
     setSaving(true);
     try {
-      await window.launcher.updateSettings({ installRoot, firstRunCompleted: true });
+      // A new install: offer the Handheld mode tour. Updates never get here, so they never see it.
+      await window.launcher.updateSettings({ installRoot, firstRunCompleted: true, handheldTour: 'pending' });
       toast({ kind: 'success', message: 'Welcome to Nexus K. Install a game from the Store to get started.' });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setSaving(false); }
@@ -1976,6 +2003,16 @@ export default function App() {
   const [libraryFilters, setLibraryFilters] = useState<LibraryFilters>(() => loadLibraryFilters());
   const [librarySelection, setLibrarySelection] = useState<{ id: string }>();
   const handheld = useLayout() === 'handheld';
+  // The Handheld mode tour: once for a new install, the first time Handheld mode is on; again from Settings' debug menu.
+  const [tour, setTour] = useState<'auto' | 'open' | 'closed'>('auto');
+  useTourRequests(() => setTour('open'));
+  const tourOpen = !loading && handheld && data.settings.firstRunCompleted === true && (tour === 'open' || (tour === 'auto' && data.settings.handheldTour === 'pending'));
+  // The debug code counts when it starts on Settings. Its own presses can move focus onto a Handheld tab, which
+  // switches page, so it is listened for here and brings Settings back.
+  const pageNow = useRef(page);
+  pageNow.current = page;
+  useDebugCode(() => pageNow.current === 'settings', () => { openDebugMenu(); setPage('settings'); });
+  const finishTour = () => { setTour('closed'); if (data.settings.handheldTour === 'pending') void window.launcher.updateSettings({ handheldTour: 'done' }).catch(() => undefined); };
 
   useEffect(() => {
     void window.launcher.getSnapshot().then((value) => { setData(value); setLoading(false); }).catch((error) => { setToast({ kind: 'error', message: errorMessage(error) }); setLoading(false); });
@@ -2018,6 +2055,7 @@ export default function App() {
       {handheld ? <HandheldGuide page={page} /> : null}
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
+    {tourOpen ? <HandheldTour go={setPage} onDone={finishTour} /> : null}
   </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} release={releaseRemotePlay} page={delta => setPage(current => {
     const pages: Page[] = ['home', 'library', 'store', 'remote-play'];
     const index = pages.indexOf(current);

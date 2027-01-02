@@ -161,3 +161,37 @@ html[data-layout="handheld"] .touch-keyboard { width: min(980px, var(--hh-vw)); 
 :is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-x { background: #c04f9f; }
 :is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-y { background: #18986c; color: #fff; }
 :is(.handheld-shell, .nexus-overlay.handheld) kbd.ps.pad-shoulder { min-width: 30px; padding: 0 7px; font-size: 10.5px; }
+
+/* The Steam Deck: dark buttons with light letters, as on the Deck itself, and L1 and R1 for the bumpers. */
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.deck { background: #25282c; color: #f1f2f3; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .34); }
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.deck.pad-shoulder { min-width: 30px; padding: 0 7px; font-size: 10.5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+/* Key caps, when Handheld mode is driven from a keyboard. */
+:is(.handheld-shell, .nexus-overlay.handheld) kbd.key { min-width: 26px; height: 22px; padding: 0 7px; border-radius: 6px; background: #30343a; color: #eef0f2; font-size: 11px; font-weight: 700;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .14); }
+:root[data-theme="light"] :is(.handheld-shell, .nexus-overlay.handheld) kbd.key { background: #fff; color: #1b1e22; box-shadow: inset 0 -2px 0 rgba(15, 23, 42, .16), 0 0 0 1px rgba(15, 23, 42, .2); }
+
+/* The Handheld mode tour: the rest of the screen dims around one lit part, with a card that explains it. */
+.tour { position: fixed; inset: 0; z-index: 95; }
+.tour-spot { position: absolute; border-radius: 18px; pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgba(4, 6, 8, .7), 0 0 0 2px rgba(var(--accent-rgb), .95), 0 0 30px rgba(var(--accent-rgb), .45);
+  transition: left .28s cubic-bezier(.2, .7, .2, 1), top .28s cubic-bezier(.2, .7, .2, 1), width .28s cubic-bezier(.2, .7, .2, 1), height .28s cubic-bezier(.2, .7, .2, 1); }
+.tour-spot.none { left: 50%; top: 50%; width: 0; height: 0; box-shadow: 0 0 0 200vmax rgba(4, 6, 8, .7); }
+.tour-card { position: absolute; box-sizing: border-box; width: min(440px, calc(var(--hh-vw, 100vw) - 32px)); padding: 20px 22px 16px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 22px;
+  background: rgba(24, 27, 31, .97); color: #f2f3f4; box-shadow: 0 26px 60px rgba(0, 0, 0, .5); animation: tour-in .22s cubic-bezier(.2, .7, .2, 1) both; }
+.tour-card.center { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.tour-step { color: var(--green-hover); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.tour-card h2 { margin: 6px 0 8px; font-size: 22px; line-height: 1.2; }
+.tour-card p { margin: 0; color: rgba(236, 238, 241, .8); font-size: 14px; line-height: 1.6; }
+.handheld-shell .tour-card p kbd { vertical-align: middle; margin: 0 1px; }
+.tour-actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.tour-actions .tour-skip { padding: 8px 4px; border: 0; background: none; color: rgba(236, 238, 241, .62); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.tour-actions .tour-skip:hover { color: #fff; }
+.tour-dots { display: flex; gap: 5px; margin: 0 auto; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .24); transition: width .2s, background .2s; }
+.tour-dots i.on { width: 18px; background: var(--green); }
+@keyframes tour-in { from { opacity: 0; translate: 0 8px; } }
+:root[data-theme="light"] .tour-card { border-color: rgba(15, 23, 42, .1); background: rgba(250, 251, 252, .98); color: #14171a; box-shadow: 0 26px 60px rgba(15, 23, 42, .28); }
+:root[data-theme="light"] .tour-card p { color: #3d434a; }
+:root[data-theme="light"] .tour-actions .tour-skip { color: #5b636c; }
+:root[data-theme="light"] .tour-actions .tour-skip:hover { color: #14171a; }
+:root[data-theme="light"] .tour-dots i { background: rgba(15, 23, 42, .2); }

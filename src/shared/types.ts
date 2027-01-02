@@ -274,6 +274,8 @@ export interface Settings {
   partyInputDevice?: string;
   partyOutputDevice?: string;
   firstRunCompleted?: boolean;
+  /** The Handheld mode tour: set to pending when a new install finishes its first run, done once seen. Updates never set it. */
+  handheldTour?: 'pending' | 'done';
   /** Global shortcut for the in-game overlay; empty turns it off. */
   overlayShortcut?: string;
   /** Keep the overlay shortcut while Nexus K is open, for games it didn't start; off unless turned on. */
@@ -602,6 +604,7 @@ export interface LauncherApi {
   removeBackgroundImage(): Promise<void>;
   /** A handheld PC or Steam's Gaming Mode, where the Auto layout is Handheld. */
   isHandheldDevice(): boolean;
+  isSteamDeck(): boolean;
   /** How this window was created: see-through for frosted glass, with the desktop blurring behind it or
    * not; 'unsupported' in Steam's Gaming Mode. */
   windowGlass(): WindowGlass;

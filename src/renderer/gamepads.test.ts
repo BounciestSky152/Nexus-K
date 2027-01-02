@@ -34,3 +34,17 @@ describe('controllers', () => {
       .toEqual([standard]);
   });
 });
+
+describe('Steam Deck and keyboard button marks', () => {
+  it('shows the Deck\'s own buttons for its controls, and only on a Deck for Steam\'s virtual controller', () => {
+    expect(padFamily('Steam Deck (STANDARD GAMEPAD Vendor: 28de Product: 1205)', false)).toBe('deck');
+    expect(padFamily('Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)', true)).toBe('deck');
+    expect(padFamily('Microsoft X-Box 360 pad 0 (STANDARD GAMEPAD Vendor: 28de Product: 11ff)', false)).toBe('xbox');
+    expect(padFamily('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', true)).toBe('xbox');
+    expect(padFamily('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', true)).toBe('dualsense');
+  });
+  it('names the Deck\'s bumpers L1 and R1 and the keys Handheld mode reads', () => {
+    expect([buttonName('deck', 'a'), buttonName('deck', 'lb'), buttonName('deck', 'rb')]).toEqual(['A', 'L1', 'R1']);
+    expect([buttonName('keyboard', 'a'), buttonName('keyboard', 'b'), buttonName('keyboard', 'lb'), buttonName('keyboard', 'rb')]).toEqual(['Enter', 'Esc', 'Q', 'E']);
+  });
+});

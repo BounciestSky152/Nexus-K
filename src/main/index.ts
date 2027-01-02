@@ -79,7 +79,7 @@ import { browserAuthViewFactory } from './auth-browser.js';
 import { fallbackAuthViewFactory } from './auth-fallback.js';
 import { installSelection, readInstallPlan } from './install-plan.js';
 import { adoptLauncherFonts } from './launcher-fonts.js';
-import { externalLauncherEnvironment, nativeDialogsAvailable, handheldDevice } from './launcher-environment.js';
+import { externalLauncherEnvironment, nativeDialogsAvailable, handheldDevice, steamDeck } from './launcher-environment.js';
 import { openDesktopTarget } from './desktop-open.js';
 import { addSteamShortcut, steamAccounts, steamRunning } from './steam-shortcuts.js';
 import { gameSteamPortrait, nexusSteamArtwork } from './steam-artwork.js';
@@ -2113,6 +2113,7 @@ function registerIpc(): void {
     if (typeof patch.overlayAlways === 'boolean') allowed.overlayAlways = patch.overlayAlways;
     if ((interfaceScales as readonly number[]).includes(patch.interfaceScale as number)) allowed.interfaceScale = patch.interfaceScale;
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
+    if (patch.handheldTour === 'pending' || patch.handheldTour === 'done') allowed.handheldTour = patch.handheldTour;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
     if (patch.signInLocale === '' || validSignInLocale(patch.signInLocale)) allowed.signInLocale = patch.signInLocale || undefined;
     const storeChange = (patch.credentialStore === 'keyring' || patch.credentialStore === 'portable') && patch.credentialStore !== credentialStore();
@@ -2304,7 +2305,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       offscreen: hiddenCapture,
-      additionalArguments: [...handheldDevice() ? ['--xodus-handheld'] : [], ...glass ? [desktopBlursGlass() ? '--xodus-glass=blurred' : '--xodus-glass=clear'] : gamingMode ? ['--xodus-glass=unsupported'] : []],
+      additionalArguments: [...handheldDevice() ? ['--xodus-handheld'] : [], ...steamDeck() ? ['--xodus-steam-deck'] : [], ...glass ? [desktopBlursGlass() ? '--xodus-glass=blurred' : '--xodus-glass=clear'] : gamingMode ? ['--xodus-glass=unsupported'] : []],
     },
   });
   if (glass) requestBlurBehind(mainWindow.getNativeWindowHandle());

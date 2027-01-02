@@ -163,6 +163,7 @@ const api: LauncherApi = {
   onXboxGameInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-game-invites', listener); return () => ipcRenderer.removeListener('xbox-game-invites', listener); },
   onXboxInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-invites', listener); return () => ipcRenderer.removeListener('xbox-invites', listener); },
   isHandheldDevice: () => process.argv.includes('--xodus-handheld'),
+  isSteamDeck: () => process.argv.includes('--xodus-steam-deck'),
   windowGlass: () => process.argv.includes('--xodus-glass=blurred') ? 'blurred' : process.argv.includes('--xodus-glass=clear') ? 'clear' : process.argv.includes('--xodus-glass=unsupported') ? 'unsupported' : 'off',
   setWindowGlass: (enabled: boolean) => ipcRenderer.invoke('window-glass', enabled),
   relaunchLauncher: () => ipcRenderer.invoke('relaunch-launcher'),

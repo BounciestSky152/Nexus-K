@@ -1,4 +1,4 @@
-import { readPads, usedPad } from './gamepads';
+import { readPads, usedKeyboard, usedPad } from './gamepads';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type PadAction = Direction | 'accept' | 'back' | 'options' | 'search' | 'previous-page' | 'next-page';
@@ -7,6 +7,29 @@ type Pad = { buttons: readonly { pressed: boolean; value: number }[]; axes: read
 const directions: Direction[] = ['up', 'down', 'left', 'right'];
 const pressed = (pad: Pad, index: number) => pad.buttons[index]?.pressed === true || pad.buttons[index]?.value > 0.5;
 const axis = (pad: Pad, index: number) => Number.isFinite(pad.axes[index]) ? Math.max(-1, Math.min(1, pad.axes[index])) : 0;
+
+// Handheld mode reads these keys like a controller's buttons, so a keyboard works it the same way.
+// Esc (Back) is handled apart, after the page has had its own say.
+const keyActions: Record<string, PadAction> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  Enter: 'accept', Backspace: 'back', q: 'previous-page', e: 'next-page', o: 'options', f: 'search', '/': 'search',
+};
+const buttonInputs = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image']);
+type KeyTarget = { tagName?: string; type?: string; isContentEditable?: boolean } | null;
+/** A text field or editable text: it keeps every key. */
+const typingTarget = (target: KeyTarget) => Boolean(target && (target.isContentEditable || target.tagName === 'TEXTAREA'
+  || (target.tagName === 'INPUT' && target.type !== 'range' && !buttonInputs.has(target.type ?? 'text'))));
+/** What a key does in Handheld mode: the same as the matching controller button. Nothing while typing. */
+export function keyAction(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey' | 'isComposing'> & { target: EventTarget | KeyTarget | null }): PadAction | undefined {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+  const target = event.target as KeyTarget;
+  if (typingTarget(target)) return;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (event.shiftKey && key.length === 1) return;
+  // A slider keeps Left and Right to change its value; Up and Down still move on.
+  if (target?.tagName === 'INPUT' && target.type === 'range' && (key === 'ArrowLeft' || key === 'ArrowRight')) return;
+  return keyActions[key];
+}
 
 export function padDirection(pad: Pad): Direction | undefined {
   if (pressed(pad, 12)) return 'up';
@@ -91,6 +114,8 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   const returns = new WeakMap<Element, HTMLElement>();
   const sidebarReturns = new WeakMap<Element, HTMLElement>();
   let active = false, stopped = false, frame = 0, previousTime = 0, releaseHeld = false;
+  // Handheld mode driven from the keyboard: navigation stays on with no controller connected.
+  let keyboardDriven = false;
   let scope: HTMLElement | Document = doc;
   let picker: HTMLElement | undefined;
   let escapeFromPad = false;
@@ -191,13 +216,31 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
     picker.remove(); picker = undefined;
     if (restore) focus(target);
   };
-  const pointer = () => { pendingDetail = undefined; setMode(false); inputs.forEach(input => input.reset()); };
+  const pointer = () => { pendingDetail = undefined; keyboardDriven = false; setMode(false); inputs.forEach(input => input.reset()); };
   const pointerMove = (event: PointerEvent) => { if (event.movementX || event.movementY) pointer(); };
+  const handheld = () => doc.documentElement.dataset.layout === 'handheld';
+  const streaming = () => doc.documentElement.dataset.remotePlay === 'captured';
+  // Something of the page's own was open when Esc went down (a dialog, menu or popover): Esc is theirs.
+  let escapeTaken = false;
   const keyboard = (event: KeyboardEvent) => {
-    if (!escapeFromPad) {
-      if (picker && event.key === 'Escape') { closePicker(true); event.stopImmediatePropagation(); }
-      pointer();
-    }
+    if (escapeFromPad) return;
+    if (event.key === 'Escape') escapeTaken = Boolean(picker) || currentScope() !== doc || Boolean(doc.querySelector('[aria-expanded="true"]'));
+    if (picker && event.key === 'Escape') { closePicker(true); event.stopImmediatePropagation(); pointer(); return; }
+    // The touch keyboard and Remote Play's stream take keys as they are.
+    const value = handheld() && !streaming() && !doc.querySelector('.touch-keyboard') ? keyAction(event) : undefined;
+    const gallery = currentScope() instanceof HTMLElement && (currentScope() as HTMLElement).hasAttribute('data-gamepad-gallery');
+    // A gallery turns its pictures with the arrow keys itself.
+    if (!value || (gallery && directions.includes(value as Direction))) { pointer(); return; }
+    event.preventDefault(); event.stopPropagation();
+    keyboardDriven = true; setMode(true); usedKeyboard();
+    action(value);
+  };
+  // Esc in Handheld mode: Back, like B, when nothing of the page's own used it.
+  const escapeBack = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || escapeFromPad || escapeTaken || event.defaultPrevented || !handheld() || streaming()) return;
+    if (typingTarget(event.target as KeyTarget) || doc.querySelector('.touch-keyboard')) return;
+    keyboardDriven = true; setMode(true); usedKeyboard();
+    back();
   };
   const blur = () => { pointer(); closePicker(false); };
 
@@ -432,13 +475,15 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
           if (!inputs.has(key)) inputs.set(key, new PadInput());
           const next = inputs.get(key)!.poll(pad, now);
           if (!handled && (next.action || next.scroll)) {
-            handled = true; setMode(true); usedPad(pad);
+            handled = true; keyboardDriven = false; setMode(true); usedPad(pad);
+            // The debug code listens for the directions.
+            if (next.action && directions.includes(next.action as Direction)) win.dispatchEvent(new CustomEvent('xodus-pad-direction', { detail: next.action }));
             if (next.action) action(next.action);
             if (next.scroll) scroll(next.scroll, elapsed);
           }
         }
         for (const key of inputs.keys()) if (!present.has(key)) inputs.delete(key);
-        if (!pads.length) { setMode(false); closePicker(false); }
+        if (!pads.length && !keyboardDriven) { setMode(false); closePicker(false); }
         if (active) ensureFocus();
       }
     } catch { blur(); inputs.clear(); } // Unsupported browser/device must not break mouse UI.
@@ -447,6 +492,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   win.addEventListener('pointerdown', pointer, true);
   win.addEventListener('pointermove', pointerMove, true);
   win.addEventListener('keydown', keyboard, true);
+  win.addEventListener('keydown', escapeBack);
   win.addEventListener('blur', blur);
   win.addEventListener('xodus-pad-command', command);
   doc.addEventListener('visibilitychange', blur);
@@ -456,6 +502,7 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
     win.removeEventListener('pointerdown', pointer, true);
     win.removeEventListener('pointermove', pointerMove, true);
     win.removeEventListener('keydown', keyboard, true);
+    win.removeEventListener('keydown', escapeBack);
     win.removeEventListener('blur', blur); win.removeEventListener('xodus-pad-command', command); doc.removeEventListener('visibilitychange', blur);
   };
 }

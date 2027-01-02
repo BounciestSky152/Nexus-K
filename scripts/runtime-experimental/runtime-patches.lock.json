@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "development",
-  "dxvkSourceLockSha256": "3b8096b64ea454d6951673ea0fdd7e8a3d773a1fb7beb62d9ee68617f9893346",
+  "dxvkSourceLockSha256": "56127ebd2602f266a6176b1aacae77c22e8912e491454462944c5873bbae03b2",
   "sources": {
     "wine": {
       "url": "https://github.com/xodus-gaming/wine.git",

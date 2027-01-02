@@ -6,12 +6,12 @@
     "dxvk": {
       "path": "dxvk-src",
       "url": "https://github.com/doitsujin/dxvk.git",
-      "commit": "a7345f71f16556deadb4cb3afa4f284e5c976c0c"
+      "commit": "d416e9cab32d2a3d39c5431441b786786bece6d0"
     },
     "compiler": {
       "path": "dxvk-src/subprojects/dxbc-spirv",
       "url": "https://github.com/doitsujin/dxbc-spirv.git",
-      "commit": "dd856ba4f62355afe7bf3b24d16a16f3bf399cac"
+      "commit": "8343b38970a0d883a6a46906b44e191c0121e2b6"
     },
     "compilerSpirv": {
       "path": "dxvk-src/subprojects/dxbc-spirv/submodules/spirv_headers",
@@ -41,7 +41,7 @@
     "meson": {
       "path": "dxvk-tools/meson",
       "url": "https://github.com/mesonbuild/meson.git",
-      "commit": "dda4e11cb5954f78ab742a24ff552fdc4959934a"
+      "commit": "e36d436a6a27229a8c864becd2f978d996f5d303"
     },
     "ninja": {
       "path": "dxvk-tools/ninja",
